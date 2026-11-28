@@ -455,15 +455,13 @@
                             <span class="text-muted">Total GST (Input Tax Credit):</span>
                             <span>₹{{ number_format($grn->total_tax_amount, 2) }}</span>
                         </div>
-                        <div class="d-flex justify-content-between mb-1 small">
-                            <span class="text-muted">Inward Freight / Cartage:</span>
-                            <span class="text-primary">+₹{{ number_format($grn->inward_freight_charge, 2) }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-muted">Handling / Unloading Charges:</span>
-                            <span class="text-primary">+₹{{ number_format($grn->inward_handling_charge, 2) }}</span>
-                        </div>
-                        <div class="p-2 rounded d-flex justify-content-between align-items-center mb-2" style="background: #184e28; color: #ffffff;">
+                        @foreach($grn->landed_charge_breakdown as $chargeRow)
+                            <div class="d-flex justify-content-between mb-1 small">
+                                <span class="text-muted">{{ $chargeRow['label'] }}:</span>
+                                <span class="text-primary">+₹{{ number_format($chargeRow['amount'], 2) }}</span>
+                            </div>
+                        @endforeach
+                        <div class="p-2 mt-2 rounded d-flex justify-content-between align-items-center mb-2" style="background: #184e28; color: #ffffff;">
                             <span class="fw-bold small text-uppercase">TOTAL LANDED VALUATION:</span>
                             <strong class="fs-5">₹{{ number_format($grn->total_landed_cost, 2) }}</strong>
                         </div>

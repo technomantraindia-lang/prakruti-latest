@@ -30,16 +30,15 @@
             ->get()
         : collect();
 
-    $warehouseLowProducts = \App\Models\Product::where('status', 'active')
-        ->where(function($q) {
-            $q->whereColumn('stock_qty', '<=', 'low_stock_qty')
-              ->orWhere('stock_qty', '<=', 5);
-        })
-        ->get();
+    $warehouseLowProducts = \App\Models\Product::with(['variations', 'batches'])
+        ->where('status', 'active')
+        ->get()
+        ->filter(fn ($p) => (int) $p->available_stock <= max((int) ($p->low_stock_qty ?? 0), 10))
+        ->values();
 
     $warehouseLowStockCount = $warehouseLowBatches->count() + $warehouseLowProducts->count();
     $warehouseLowStockList = collect($warehouseLowBatches->map(fn($b) => ($b->product?->name ?? 'Product') . ' (Batch ' . $b->batch_number . ': ' . $b->current_qty . '/' . $b->initial_qty . ' left)'))
-        ->concat($warehouseLowProducts->map(fn($p) => $p->name . ' (' . $p->stock_qty . ' in stock)'))
+        ->concat($warehouseLowProducts->map(fn($p) => $p->name . ' (' . $p->available_stock . ' left)'))
         ->toBase()
         ->unique()
         ->values();
@@ -505,7 +504,7 @@
                         </ol>
                     </nav>
 
-                    @if($warehouseLowStockCount > 0)
+                    @if($warehouseLowStockCount > 0 && !request()->routeIs('admin.dashboard'))
                         <!-- Auto Flash Alert: Low Warehouse Stock (<=15%) Reminder for New Purchase -->
                         <div class="alert flash-low-stock-banner shadow-sm mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2 py-3 px-3 rounded-3" role="alert">
                             <div class="d-flex align-items-center gap-3">
@@ -658,6 +657,86 @@
                     clockEl.innerText = now.toLocaleTimeString() + ' | ' + now.toLocaleDateString();
                 }, 1000);
             }
+
+            // Highlight server validation error fields on any admin page and scroll to the error banner
+            @if (isset($errors) && $errors->any())
+                (function () {
+                    const fieldErrors = @json($errors->toArray());
+                    const banner = document.getElementById('adminValidationErrorBanner');
+
+                    const dotToBracketName = (dotKey) => {
+                        const parts = String(dotKey).split('.');
+                        return parts.reduce((acc, part, idx) => idx === 0 ? part : `${acc}[${part}]`, '');
+                    };
+
+                    const findFieldForKey = (dotKey) => {
+                        const bracket = dotToBracketName(dotKey);
+                        const base = String(dotKey).split('.')[0];
+                        const candidates = [
+                            `[name="${bracket}"]`,
+                            `[name="${bracket}[]"]`,
+                            `[name="${dotKey}"]`,
+                            `[name="${base}[]"]`,
+                        ];
+                        for (const selector of candidates) {
+                            const el = document.querySelector(selector);
+                            if (el) return el;
+                        }
+                        return null;
+                    };
+
+                    Object.entries(fieldErrors).forEach(([key, messages]) => {
+                        const field = findFieldForKey(key);
+                        if (!field) return;
+
+                        field.classList.add('is-invalid');
+
+                        // Activate Bootstrap tab if the invalid field sits inside a hidden tab pane
+                        const tabPane = field.closest('.tab-pane');
+                        if (tabPane && tabPane.id) {
+                            const tabTrigger = document.querySelector(`[data-bs-target="#${tabPane.id}"]`);
+                            if (tabTrigger && window.bootstrap?.Tab) {
+                                new window.bootstrap.Tab(tabTrigger).show();
+                            }
+                        }
+
+                        // Inject inline feedback if none is visible next to this field
+                        const container = field.closest('.input-group')?.parentElement || field.parentElement;
+                        if (container && !container.querySelector('.invalid-feedback')) {
+                            const fb = document.createElement('div');
+                            fb.className = 'invalid-feedback d-block';
+                            fb.textContent = Array.isArray(messages) ? messages[0] : String(messages);
+                            container.appendChild(fb);
+                        }
+                    });
+
+                    if (banner) {
+                        banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                })();
+            @endif
+
+            // Ensure HTML5 validation errors inside hidden tabs or scrolled areas are always visible
+            document.addEventListener('invalid', function (event) {
+                const field = event.target;
+                if (!field) return;
+                field.classList.add('is-invalid');
+
+                const tabPane = field.closest('.tab-pane');
+                if (tabPane && tabPane.id) {
+                    const tabTrigger = document.querySelector(`[data-bs-target="#${tabPane.id}"]`);
+                    if (tabTrigger && window.bootstrap?.Tab) {
+                        new window.bootstrap.Tab(tabTrigger).show();
+                    }
+                }
+            }, true);
+
+            document.addEventListener('input', function (event) {
+                const field = event.target;
+                if (field && field.classList?.contains('is-invalid') && field.checkValidity()) {
+                    field.classList.remove('is-invalid');
+                }
+            });
         });
     </script>
     @yield('scripts')

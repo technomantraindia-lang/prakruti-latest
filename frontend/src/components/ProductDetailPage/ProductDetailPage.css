@@ -2005,6 +2005,21 @@
   color: #4b5563;
   line-height: 1.35;
   font-weight: 500;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hyphen-report-pack-pill {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #193a15;
+  background: #dcecc2;
+  border: 1px solid #b6d28a;
+  border-radius: 999px;
+  padding: 1px 7px;
 }
 
 .hyphen-report-check-btn {

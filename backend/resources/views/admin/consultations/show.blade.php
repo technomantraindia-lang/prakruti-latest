@@ -16,7 +16,10 @@
             @endif
         </div>
     </div>
-    <div class="d-flex gap-2 align-items-center">
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+        <a href="{{ route('admin.consultations.downloadPdf', $consultation) }}" class="btn btn-danger">
+            <i class="fas fa-file-pdf me-1"></i> Download Patient PDF
+        </a>
         <form method="POST" action="{{ route('admin.consultations.destroy', $consultation) }}" onsubmit="return confirm('Permanently delete consultation #{{ $consultation->reference_no }}? This action cannot be undone.');">
             @csrf
             @method('DELETE')
@@ -283,25 +286,38 @@
                         <small class="text-muted">Create the meeting link in your Zoom/Meet app and paste it here.</small>
                     </div>
 
-                    <!-- 4. WhatsApp Message Preview Box -->
+                    <!-- 4. Editable WhatsApp / Email Message Box -->
                     <div class="mb-3">
-                        <label class="form-label fw-bold small text-success d-flex align-items-center justify-content-between">
-                            <span><i class="fab fa-whatsapp me-1"></i>WhatsApp Message Preview:</span>
-                            <span class="badge bg-light text-muted border font-monospace" style="font-size: 0.72rem;">Live Auto-Generated</span>
-                        </label>
-                        <div class="p-3 bg-light rounded border small text-dark font-monospace" id="detailPreviewBox" style="white-space: pre-line; line-height: 1.45; max-height: 160px; overflow-y: auto;">{{ $consultation->buildCustomerAppointmentWhatsAppMessage() }}</div>
+                        <div class="d-flex align-items-center justify-content-between mb-1 flex-wrap gap-2">
+                            <label for="detailPreviewBox" class="form-label fw-bold small text-success mb-0">
+                                <i class="fab fa-whatsapp me-1"></i>WhatsApp / Client Message (Editable):
+                            </label>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-light text-muted border font-monospace" id="messageStatusBadge" style="font-size: 0.72rem;">Live Auto-Generated</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small" onclick="resetAutoPreview()">
+                                    <i class="fas fa-rotate-left me-1"></i>Reset Auto
+                                </button>
+                            </div>
+                        </div>
+                        <textarea name="custom_whatsapp_message" id="detailPreviewBox" rows="9" class="form-control form-control-sm text-dark font-monospace bg-white" style="line-height: 1.45;" oninput="markMessageAsEdited()">{{ $consultation->buildCustomerAppointmentWhatsAppMessage() }}</textarea>
+                        <small class="text-muted">You can customize this message directly before clicking <strong>Send Text to Customer</strong> or <strong>Send Email to Client</strong>.</small>
                     </div>
 
-                    <!-- 2 Distinct Action Buttons requested by user: Save Details and Open Web WhatsApp -->
+                    <!-- Action Buttons: Save Details, Send Text to Customer (WhatsApp), Send Email to Client -->
                     <div class="row g-2 mb-2">
-                        <div class="col-sm-6">
+                        <div class="col-md-4 col-sm-6">
                             <button type="submit" name="action_type" value="save_only" class="btn btn-primary fw-bold w-100 py-2.5 shadow-sm">
-                                <i class="fas fa-save me-1.5"></i> Save Details
+                                <i class="fas fa-save me-1"></i> Save Details
                             </button>
                         </div>
-                        <div class="col-sm-6">
+                        <div class="col-md-4 col-sm-6">
                             <button type="button" id="btnOpenWebWhatsApp" class="btn btn-success fw-bold w-100 py-2.5 shadow-sm" onclick="submitAndOpenWebWhatsApp()">
-                                <i class="fab fa-whatsapp me-1.5 fs-5"></i> Send Text to Customer
+                                <i class="fab fa-whatsapp me-1"></i> Send Text to Customer
+                            </button>
+                        </div>
+                        <div class="col-md-4 col-sm-12">
+                            <button type="submit" formaction="{{ route('admin.consultations.sendEmail', $consultation) }}" class="btn btn-outline-primary fw-bold w-100 py-2.5 shadow-sm" {{ empty($consultation->email) ? 'disabled title=No customer email recorded' : '' }}>
+                                <i class="fas fa-envelope me-1"></i> Send Email to Client
                             </button>
                         </div>
                     </div>
@@ -379,10 +395,13 @@
             </h5>
             <small class="text-muted">Official Patient Data Form for Consultations submitted post-payment</small>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="badge bg-success text-white px-2.5 py-1.5 fw-bold">
                 <i class="fas fa-check-circle me-1"></i> Paid ₹{{ number_format((float) ($consultation->payment_amount ?: 1500), 0) }}
             </span>
+            <a href="{{ route('admin.consultations.downloadPdf', $consultation) }}" class="btn btn-sm btn-danger fw-semibold">
+                <i class="fas fa-file-pdf me-1"></i> Download Patient PDF
+            </a>
             <button class="btn btn-sm btn-outline-secondary" onclick="window.print()">
                 <i class="fas fa-print me-1"></i> Print Dossier
             </button>
@@ -732,7 +751,32 @@ function getCleanPhone(raw) {
     return p;
 }
 
-function updateDetailPreview() {
+function markMessageAsEdited() {
+    window.isMessageManuallyEdited = true;
+    const badge = document.getElementById('messageStatusBadge');
+    if (badge) {
+        badge.textContent = 'Custom Edited';
+        badge.classList.remove('bg-light', 'text-muted');
+        badge.classList.add('bg-warning-subtle', 'text-dark');
+    }
+}
+
+function resetAutoPreview() {
+    window.isMessageManuallyEdited = false;
+    const badge = document.getElementById('messageStatusBadge');
+    if (badge) {
+        badge.textContent = 'Live Auto-Generated';
+        badge.classList.add('bg-light', 'text-muted');
+        badge.classList.remove('bg-warning-subtle', 'text-dark');
+    }
+    updateDetailPreview(true);
+}
+
+function updateDetailPreview(force = false) {
+    if (window.isMessageManuallyEdited && !force) {
+        return;
+    }
+
     const docSelect = document.getElementById('detailDoctorSelect');
     let doctorName = 'our Lifestyle Medicine Doctor';
     if (docSelect && docSelect.selectedIndex >= 0 && docSelect.value) {
@@ -791,7 +835,7 @@ function updateDetailPreview() {
         + "- Prakruti Lifestyle Medicine Team";
 
     const box = document.getElementById('detailPreviewBox');
-    if (box) box.textContent = text;
+    if (box) box.value = text;
 
     const directBtn = document.getElementById('directWaBtn');
     if (directBtn && cleanPhone) {
@@ -811,7 +855,7 @@ function submitAndOpenWebWhatsApp() {
     const patientPhone = '{{ addslashes($consultation->phone ?? '') }}';
     const cleanPhone = getCleanPhone(patientPhone);
     const box = document.getElementById('detailPreviewBox');
-    const msg = box ? box.textContent : '';
+    const msg = box ? box.value : '';
 
     if (cleanPhone) {
         const waUrl = "https://web.whatsapp.com/send?phone=" + encodeURIComponent(cleanPhone) + "&text=" + encodeURIComponent(msg);

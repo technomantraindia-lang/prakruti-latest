@@ -53,6 +53,37 @@
 
 @section('content')
 <div class="container-fluid px-0 dashboard-page">
+    @if(!empty($lowStockAlerts))
+        <div class="alert flash-low-stock-banner shadow-sm alert-dismissible fade show mb-4 rounded-3" role="alert" id="dashboardLowStockFlash">
+            <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+                <div class="flex-grow-1">
+                    <h6 class="alert-heading fw-bold mb-1">
+                        <i class="fas fa-triangle-exclamation me-2"></i>
+                        Low Stock Alert: {{ count($lowStockAlerts) }} Product(s) with 10 or Fewer Left in Stock
+                    </h6>
+                    <p class="small mb-2">The following active products have &le; 10 units remaining and need restocking:</p>
+                    <div class="d-flex flex-wrap gap-2" style="max-height: 150px; overflow-y: auto;">
+                        @foreach($lowStockAlerts as $lowItem)
+                            <a href="{{ route('admin.products.edit', $lowItem['id']) }}" class="badge text-decoration-none {{ $lowItem['stock'] <= 0 ? 'bg-danger text-white' : 'bg-warning text-dark border border-warning-subtle' }} px-2 py-2">
+                                <span class="fw-bold">{{ $lowItem['name'] }}</span>
+                                <span class="ms-1">({{ $lowItem['stock'] <= 0 ? 'Out of stock: 0 left' : $lowItem['stock'] . ' left' }})</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="{{ route('admin.inward.create') }}" class="btn btn-sm btn-success text-nowrap">
+                        <i class="fas fa-plus me-1"></i> Add Stock
+                    </a>
+                    <a href="{{ route('admin.products.index', ['low_stock' => 1]) }}" class="btn btn-sm btn-outline-danger text-nowrap">
+                        View All
+                    </a>
+                    <button type="button" class="btn-close position-static ms-1" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <div class="dashboard-hero mb-4">
         <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
             <div>
@@ -117,10 +148,38 @@
         </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-3 border-start border-success border-4">
+        <div class="card-body py-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <div class="dashboard-section-title mb-0"><i class="fas fa-file-excel me-2 text-success"></i>Export Top 10 Product Performance (Excel)</div>
+                    <div class="small text-muted">Download Highest Selling, High Margin, and Lowest Selling Top 10 sheets by Daily, Weekly, Monthly, Yearly, or Custom dates.</div>
+                </div>
+            </div>
+            <form method="GET" action="{{ route('admin.dashboard.exportProducts') }}" class="row g-2 align-items-end">
+                @include('admin.partials.export_period_controls', ['exportPrefix' => 'topProductsExport', 'defaultPeriod' => in_array($rangeKey, ['daily', 'weekly', 'monthly', 'yearly', 'custom'], true) ? $rangeKey : 'monthly'])
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label small fw-bold mb-1">Report Sheet</label>
+                    <select name="type" class="form-select form-select-sm">
+                        <option value="all">All 3 Top-10 Reports</option>
+                        <option value="highest_selling">Top 10 Highest Selling Products</option>
+                        <option value="high_margin">Top 10 High Margin Products</option>
+                        <option value="lowest_selling">Top 10 Lowest Selling Products</option>
+                    </select>
+                </div>
+                <div class="col-md-2 col-sm-6">
+                    <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold py-2">
+                        <i class="fas fa-file-excel me-1"></i> Export Excel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="row g-3 mb-4">
-        <div class="col-12 col-xl-4"><div class="card chart-card shadow-sm"><div class="card-body"><div class="dashboard-section-title">Top 10 Highest Selling Products</div><div class="small text-muted mb-2">Ranked by units sold</div><div id="highestSellingList" class="rank-list-scroll"></div></div></div></div>
-        <div class="col-12 col-xl-4"><div class="card chart-card shadow-sm"><div class="card-body"><div class="dashboard-section-title">Top 10 High Margin Products</div><div class="small text-muted mb-2">Ranked by gross contribution</div><div id="highMarginList" class="rank-list-scroll"></div></div></div></div>
-        <div class="col-12 col-xl-4"><div class="card chart-card shadow-sm"><div class="card-body"><div class="dashboard-section-title">Top 10 Lowest Selling Products</div><div class="small text-muted mb-2">Products needing attention in this period</div><div id="lowSellingList" class="rank-list-scroll"></div></div></div></div>
+        <div class="col-12 col-xl-4"><div class="card chart-card shadow-sm"><div class="card-body"><div class="d-flex justify-content-between align-items-start gap-2 mb-1"><div><div class="dashboard-section-title">Top 10 Highest Selling Products</div><div class="small text-muted mb-2">Ranked by units sold</div></div><a href="{{ route('admin.dashboard.exportProducts', ['type' => 'highest_selling', 'period' => in_array($rangeKey, ['daily', 'weekly', 'monthly', 'yearly', 'custom'], true) ? $rangeKey : 'monthly', 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}" class="btn btn-outline-success btn-sm text-nowrap" title="Export Highest Selling Excel"><i class="fas fa-file-excel me-1"></i>Excel</a></div><div id="highestSellingList" class="rank-list-scroll"></div></div></div></div>
+        <div class="col-12 col-xl-4"><div class="card chart-card shadow-sm"><div class="card-body"><div class="d-flex justify-content-between align-items-start gap-2 mb-1"><div><div class="dashboard-section-title">Top 10 High Margin Products</div><div class="small text-muted mb-2">Ranked by gross contribution</div></div><a href="{{ route('admin.dashboard.exportProducts', ['type' => 'high_margin', 'period' => in_array($rangeKey, ['daily', 'weekly', 'monthly', 'yearly', 'custom'], true) ? $rangeKey : 'monthly', 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}" class="btn btn-outline-success btn-sm text-nowrap" title="Export High Margin Excel"><i class="fas fa-file-excel me-1"></i>Excel</a></div><div id="highMarginList" class="rank-list-scroll"></div></div></div></div>
+        <div class="col-12 col-xl-4"><div class="card chart-card shadow-sm"><div class="card-body"><div class="d-flex justify-content-between align-items-start gap-2 mb-1"><div><div class="dashboard-section-title">Top 10 Lowest Selling Products</div><div class="small text-muted mb-2">Products needing attention in this period</div></div><a href="{{ route('admin.dashboard.exportProducts', ['type' => 'lowest_selling', 'period' => in_array($rangeKey, ['daily', 'weekly', 'monthly', 'yearly', 'custom'], true) ? $rangeKey : 'monthly', 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}" class="btn btn-outline-success btn-sm text-nowrap" title="Export Lowest Selling Excel"><i class="fas fa-file-excel me-1"></i>Excel</a></div><div id="lowSellingList" class="rank-list-scroll"></div></div></div></div>
     </div>
 
     <div class="row g-3 mb-4">
@@ -133,7 +192,7 @@
         </div>
         <div class="col-12 col-xl-5">
             <div class="card shadow-sm h-100"><div class="card-body"><div class="dashboard-section-title mb-3">Inventory alerts</div>
-                <a href="{{ route('admin.products.index', ['low_stock' => 1]) }}" class="dashboard-alert d-flex justify-content-between align-items-center p-3 rounded-3 bg-danger bg-opacity-10 mb-2 text-decoration-none" title="Open warehouse low stock items (&le;15%)"><span><i class="fas fa-triangle-exclamation text-danger me-2"></i>Warehouse Low Stock (&le;15%)</span><strong class="text-danger">{{ $stats['low_stock_products'] }}</strong></a>
+                <a href="{{ route('admin.products.index', ['low_stock' => 1]) }}" class="dashboard-alert d-flex justify-content-between align-items-center p-3 rounded-3 bg-danger bg-opacity-10 mb-2 text-decoration-none" title="Open low stock items (&le;10 units)"><span><i class="fas fa-triangle-exclamation text-danger me-2"></i>Low Stock Products (&le;10 left)</span><strong class="text-danger">{{ $stats['low_stock_products'] }}</strong></a>
                 <a href="{{ route('admin.inventory.batches', ['near_expiry_only' => 1]) }}" class="dashboard-alert d-flex justify-content-between align-items-center p-3 rounded-3 bg-warning bg-opacity-10 mb-2 text-decoration-none" title="Open batches expiring within 60 days"><span><i class="fas fa-hourglass-half text-warning me-2"></i>Expiry alerts (60 days)</span><strong class="text-warning">{{ $stats['expiry_alerts'] }}</strong></a>
                 <a href="{{ route('admin.orders.index', ['status' => 'pending']) }}" class="dashboard-alert d-flex justify-content-between align-items-center p-3 rounded-3 bg-info bg-opacity-10 text-decoration-none" title="Open pending orders"><span><i class="fas fa-clock text-info me-2"></i>Pending orders</span><strong class="text-info">{{ $stats['pending_orders'] }}</strong></a>
             </div></div>

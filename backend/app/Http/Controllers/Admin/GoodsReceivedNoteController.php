@@ -3,15 +3,19 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\GoodsReceivedItem;
 use App\Models\GoodsReceivedNote;
 use App\Models\Product;
 use App\Models\ProductVariation;
 use App\Models\Vendor;
 use App\Services\ProcurementService;
 use App\Services\InwardStockImportService;
+use App\Support\ExportPeriod;
+use App\Support\XlsxExporter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class GoodsReceivedNoteController extends Controller
@@ -55,8 +59,132 @@ class GoodsReceivedNoteController extends Controller
 
         $grns = $query->latest('received_date')->latest('id')->paginate(15)->withQueryString();
         $vendors = Vendor::where('is_active', true)->orderBy('name')->get();
+        $products = Product::orderBy('name')->get(['id', 'name', 'sku']);
 
-        return view('admin.inward.index', compact('grns', 'vendors'));
+        return view('admin.inward.index', compact('grns', 'vendors', 'products'));
+    }
+
+    public function export(Request $request)
+    {
+        $resolved = ExportPeriod::resolve($request, 'monthly');
+        $productIds = collect((array) $request->input('product_ids', []))
+            ->push($request->input('product_id'))
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $query = GoodsReceivedItem::with(['grn.vendor', 'grn.receiver', 'product', 'variation'])
+            ->whereHas('grn', function ($gq) use ($request, $resolved) {
+                if ($resolved['from'] && $resolved['to']) {
+                    $gq->whereDate('received_date', '>=', $resolved['from']->toDateString())
+                        ->whereDate('received_date', '<=', $resolved['to']->toDateString());
+                }
+                if ($request->filled('vendor_id')) {
+                    $gq->where('vendor_id', $request->vendor_id);
+                }
+                if ($request->filled('search')) {
+                    $search = trim((string) $request->search);
+                    $gq->where(function ($sq) use ($search) {
+                        $sq->where('grn_number', 'like', "%{$search}%")
+                            ->orWhere('vendor_invoice_no', 'like', "%{$search}%")
+                            ->orWhereHas('vendor', function ($vq) use ($search) {
+                                $vq->where('name', 'like', "%{$search}%")
+                                    ->orWhere('company_name', 'like', "%{$search}%");
+                            });
+                    });
+                }
+            });
+
+        if (! empty($productIds)) {
+            $query->whereIn('product_id', $productIds);
+        }
+
+        $items = $query->get()
+            ->sortByDesc(fn (GoodsReceivedItem $item) => ($item->grn?->received_date?->format('Ymd') ?? '00000000')
+                . str_pad((string) $item->grn_id, 8, '0', STR_PAD_LEFT)
+                . str_pad((string) $item->id, 8, '0', STR_PAD_LEFT))
+            ->values();
+
+        $headers = [
+            'GRN Number',
+            'Received Date',
+            'Vendor Name',
+            'Vendor GSTIN',
+            'Vendor Invoice No',
+            'Invoice Date',
+            'Payment Status',
+            'Received By',
+            'Product Name',
+            'Product SKU',
+            'Packaging / Size',
+            'Batch Number',
+            'Mfg Date',
+            'Expiry Date',
+            'Received Qty',
+            'Accepted Qty',
+            'Rejected Qty',
+            'Purchase Rate (Rs)',
+            'Taxable Value (Rs)',
+            'GST Rate (%)',
+            'GST Amount (Rs)',
+            'Allocated Landed Charge (Rs)',
+            'Effective Unit Cost (Rs)',
+            'Line Total (Rs)',
+            'GRN Freight & Landed Charges (Rs)',
+            'GRN Total Landed Cost (Rs)',
+            'Notes',
+        ];
+
+        $rows = [];
+        foreach ($items as $item) {
+            $grn = $item->grn;
+            $taxable = (float) $item->accepted_qty * (float) $item->unit_purchase_price;
+
+            $rows[] = [
+                'GRN Number' => $grn?->grn_number ?? '-',
+                'Received Date' => $grn?->received_date?->format('Y-m-d') ?? '-',
+                'Vendor Name' => $grn?->vendor?->display_name ?? '-',
+                'Vendor GSTIN' => $grn?->vendor?->gstin ?? '-',
+                'Vendor Invoice No' => $grn?->vendor_invoice_no ?? '-',
+                'Invoice Date' => $grn?->invoice_date?->format('Y-m-d') ?? '-',
+                'Payment Status' => ucfirst((string) ($grn?->payment_status ?? 'unpaid')),
+                'Received By' => $grn?->receiver?->name ?? '-',
+                'Product Name' => $item->product?->name ?? '-',
+                'Product SKU' => $item->variation?->sku ?: ($item->product?->sku ?? '-'),
+                'Packaging / Size' => $item->variation?->attr_val ?: 'Default',
+                'Batch Number' => $item->batch_number ?: '-',
+                'Mfg Date' => $item->mfg_date?->format('Y-m-d') ?? '-',
+                'Expiry Date' => $item->expiry_date?->format('Y-m-d') ?? '-',
+                'Received Qty' => (string) $item->received_qty,
+                'Accepted Qty' => (string) $item->accepted_qty,
+                'Rejected Qty' => (string) $item->rejected_qty,
+                'Purchase Rate (Rs)' => number_format((float) $item->unit_purchase_price, 2, '.', ''),
+                'Taxable Value (Rs)' => number_format($taxable, 2, '.', ''),
+                'GST Rate (%)' => number_format((float) $item->tax_rate, 2, '.', ''),
+                'GST Amount (Rs)' => number_format((float) $item->tax_amount, 2, '.', ''),
+                'Allocated Landed Charge (Rs)' => number_format((float) $item->allocated_landed_cost, 2, '.', ''),
+                'Effective Unit Cost (Rs)' => number_format((float) $item->effective_unit_cost, 2, '.', ''),
+                'Line Total (Rs)' => number_format((float) $item->total_amount, 2, '.', ''),
+                'GRN Freight & Landed Charges (Rs)' => number_format((float) ($grn?->total_landed_expenses ?? 0), 2, '.', ''),
+                'GRN Total Landed Cost (Rs)' => number_format((float) ($grn?->total_landed_cost ?? 0), 2, '.', ''),
+                'Notes' => (string) ($grn?->notes ?? ''),
+            ];
+        }
+
+        if (count($productIds) === 1) {
+            $product = Product::find($productIds[0]);
+            $scopeSlug = $product ? Str::slug($product->name, '_') : 'product_' . $productIds[0];
+        } elseif (count($productIds) > 1) {
+            $scopeSlug = count($productIds) . '_selected_products';
+        } else {
+            $scopeSlug = 'all_products';
+        }
+
+        $fileName = "prakruti_inward_grn_{$resolved['slug']}_{$scopeSlug}.xlsx";
+
+        return XlsxExporter::download('Inward Stock GRN', $headers, $rows, $fileName);
     }
 
     public function downloadImportTemplate()
@@ -117,6 +245,14 @@ class GoodsReceivedNoteController extends Controller
             'received_date' => 'required|date',
             'inward_freight_charge' => 'nullable|numeric|min:0',
             'inward_handling_charge' => 'nullable|numeric|min:0',
+            'marketing_charge' => 'nullable|numeric|min:0',
+            'storage_charge' => 'nullable|numeric|min:0',
+            'monogram_charge' => 'nullable|numeric|min:0',
+            'local_charge' => 'nullable|numeric|min:0',
+            'other_charge' => 'nullable|numeric|min:0',
+            'extra_charges' => 'nullable|array',
+            'extra_charges.*.label' => 'nullable|string|max:100',
+            'extra_charges.*.amount' => 'nullable|numeric|min:0',
             'payment_status' => 'nullable|in:paid,unpaid',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
@@ -132,7 +268,35 @@ class GoodsReceivedNoteController extends Controller
             'items.*.unit_purchase_price' => 'required|numeric|min:0',
             'items.*.tax_rate' => 'nullable|numeric|min:0|max:100',
             'items.*.rejection_reason' => 'nullable|string|max:255',
+        ], [], [
+            'vendor_id' => 'Vendor / Supplier',
+            'received_date' => 'Stock Received Date',
+            'inward_freight_charge' => 'Inward Freight / Transport Charge',
+            'inward_handling_charge' => 'Handling / Unloading Charge',
+            'marketing_charge' => 'Marketing Charge',
+            'storage_charge' => 'Storage Area Charge',
+            'monogram_charge' => 'Monogram / Packaging Charge',
+            'local_charge' => 'Local Charge',
+            'other_charge' => 'Other Cost',
+            'extra_charges.*.label' => 'Extra Charge Name',
+            'extra_charges.*.amount' => 'Extra Charge Amount',
+            'items.*.product_id' => 'Product',
+            'items.*.mrp' => 'MRP',
+            'items.*.received_qty' => 'Received Quantity',
+            'items.*.accepted_qty' => 'Accepted Quantity',
+            'items.*.batch_number' => 'Batch Number',
+            'items.*.unit_purchase_price' => 'Purchase Rate',
         ]);
+
+        foreach ($validated['extra_charges'] ?? [] as $cIdx => $extra) {
+            $label = trim((string) ($extra['label'] ?? ''));
+            $amount = (float) ($extra['amount'] ?? 0);
+            if ($amount > 0 && $label === '') {
+                throw ValidationException::withMessages([
+                    "extra_charges.{$cIdx}.label" => 'Please enter a charge name for every extra cost amount greater than 0.',
+                ]);
+            }
+        }
 
         foreach ($validated['items'] as $index => $item) {
             $product = Product::with('variations')->findOrFail($item['product_id']);

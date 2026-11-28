@@ -35,6 +35,102 @@
     </div>
 </div>
 
+<div class="card mb-4 shadow-sm border-0 border-start border-primary border-4">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+            <div>
+                <h5 class="mb-1"><i class="fas fa-file-export me-2 text-primary"></i>Export Inward Stock Report (Excel)</h5>
+                <p class="text-muted small mb-0">Download `.xlsx` inward stock sheets by <strong>Per Day, Weekly, Monthly, Yearly</strong>, or custom dates for <strong>All Products</strong> or <strong>Individual / Selected Product(s)</strong>.</p>
+            </div>
+        </div>
+        <form method="GET" action="{{ route('admin.inward.export') }}" class="row g-2 align-items-end mt-1" id="inwardExportForm">
+            @include('admin.partials.export_period_controls', ['exportPrefix' => 'inwardExport', 'defaultPeriod' => 'monthly'])
+
+            <div class="col-md-3 col-sm-6">
+                <label class="form-label small fw-bold mb-1">Products (All or Selected)</label>
+                <div class="dropdown w-100">
+                    <button type="button" class="form-select form-select-sm text-start text-truncate" id="inwardProductPickerBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        All Products
+                    </button>
+                    <div class="dropdown-menu p-2 shadow w-100" aria-labelledby="inwardProductPickerBtn" style="min-width: 280px;">
+                        <input type="text" class="form-control form-control-sm mb-2" id="inwardProductSearch" placeholder="Search product...">
+                        <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="inwardProductsClearBtn">All Products</button>
+                            <small class="text-muted" id="inwardProductsCountHint">0 selected</small>
+                        </div>
+                        <div class="overflow-auto border rounded p-1" style="max-height: 220px;" id="inwardProductCheckboxList">
+                            @foreach($products as $prod)
+                                <label class="dropdown-item rounded px-2 py-1 d-flex align-items-center gap-2 small text-wrap inward-product-option" style="cursor: pointer;">
+                                    <input type="checkbox" class="form-check-input mt-0 inward-product-checkbox" name="product_ids[]" value="{{ $prod->id }}" data-name="{{ $prod->name }}">
+                                    <span>{{ $prod->name }} @if($prod->sku)<span class="text-muted">({{ $prod->sku }})</span>@endif</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3 col-sm-6">
+                <label class="form-label small fw-bold mb-1">Vendor (Optional)</label>
+                <select name="vendor_id" class="form-select form-select-sm">
+                    <option value="">All Vendors</option>
+                    @foreach($vendors as $v)
+                        <option value="{{ $v->id }}" @selected(request('vendor_id') == $v->id)>{{ $v->display_name }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="col-md-2 col-sm-6">
+                <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold py-2">
+                    <i class="fas fa-file-excel me-1"></i> Export Excel
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const pickerBtn = document.getElementById('inwardProductPickerBtn');
+    const searchInput = document.getElementById('inwardProductSearch');
+    const clearBtn = document.getElementById('inwardProductsClearBtn');
+    const countHint = document.getElementById('inwardProductsCountHint');
+    const checkboxes = Array.from(document.querySelectorAll('.inward-product-checkbox'));
+
+    function refreshProductPickerLabel() {
+        const selected = checkboxes.filter((cb) => cb.checked);
+        if (countHint) countHint.textContent = selected.length ? `${selected.length} selected` : 'All products';
+        if (!pickerBtn) return;
+        if (selected.length === 0) {
+            pickerBtn.textContent = 'All Products';
+        } else if (selected.length === 1) {
+            pickerBtn.textContent = selected[0].dataset.name || '1 Product Selected';
+        } else {
+            pickerBtn.textContent = `${selected.length} Products Selected`;
+        }
+    }
+
+    checkboxes.forEach((cb) => cb.addEventListener('change', refreshProductPickerLabel));
+
+    clearBtn?.addEventListener('click', function () {
+        checkboxes.forEach((cb) => { cb.checked = false; });
+        refreshProductPickerLabel();
+    });
+
+    searchInput?.addEventListener('input', function () {
+        const term = this.value.trim().toLowerCase();
+        document.querySelectorAll('.inward-product-option').forEach((row) => {
+            const matches = row.textContent.toLowerCase().includes(term);
+            row.classList.toggle('d-none', !matches);
+        });
+    });
+
+    refreshProductPickerLabel();
+});
+</script>
+@endpush
+
 <div class="card mb-4 shadow-sm border-0">
     <div class="card-body">
         <form method="GET" class="row g-2 align-items-center">
@@ -114,7 +210,7 @@
                     <td>₹{{ number_format($grn->total_items_taxable, 2) }}</td>
                     <td>₹{{ number_format($grn->total_tax_amount, 2) }}</td>
                     <td>
-                        @php $expenses = $grn->inward_freight_charge + $grn->inward_handling_charge; @endphp
+                        @php $expenses = $grn->total_landed_expenses; @endphp
                         @if($expenses > 0)
                             <span class="text-primary">+₹{{ number_format($expenses, 2) }}</span>
                         @else

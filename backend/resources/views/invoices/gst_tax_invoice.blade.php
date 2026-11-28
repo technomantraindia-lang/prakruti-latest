@@ -357,6 +357,11 @@
                             @if(!empty($item['weight']))
                                 <br><small style="color: #64748b;">Weight: {{ $item['weight'] }}</small>
                             @endif
+                            @if(!empty($item['discount']) && $item['discount'] > 0)
+                                <br><span style="color: #15803d; font-size: 8.5px; font-weight: bold; background: #dcfce7; padding: 1px 4px; border-radius: 3px; display: inline-block; margin-top: 2px;">
+                                    🎁 Offer Savings: -₹{{ number_format($item['discount'], 2) }}
+                                </span>
+                            @endif
                         </td>
                         <td class="text-center" style="font-family: monospace;">{{ $item['hsn_code'] }}</td>
                         <td class="text-center" style="font-family: monospace;">{{ $item['batch_number'] ?? 'DEFAULT' }}</td>

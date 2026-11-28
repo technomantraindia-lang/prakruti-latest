@@ -39,6 +39,7 @@ Route::prefix('v1')->middleware(['throttle:api', 'api.optional'])->group(functio
     Route::get('/brands', [CatalogMetaApiController::class, 'brands']);
     Route::get('/attributes', [CatalogMetaApiController::class, 'attributes']);
     Route::get('/banners', [BannerApiController::class, 'index']);
+    Route::get('/offer-popups', [BannerApiController::class, 'offerPopups']);
     Route::get('/farm-gallery', [FarmGalleryApiController::class, 'index']);
     Route::get('/food-awareness', [FoodAwarenessApiController::class, 'index']);
     Route::get('/guidelines', [\App\Http\Controllers\Api\V1\GuidelineApiController::class, 'index']);

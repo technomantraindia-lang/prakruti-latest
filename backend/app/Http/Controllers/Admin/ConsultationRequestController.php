@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ConsultationRequest;
 use App\Models\DoctorProfile;
+use App\Support\MailConfigManager;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class ConsultationRequestController extends Controller
@@ -196,6 +199,7 @@ class ConsultationRequestController extends Controller
             'auto_approve' => 'nullable|boolean',
             'internal_note' => 'nullable|string',
             'assigned_to' => 'nullable|string|max:255',
+            'custom_whatsapp_message' => 'nullable|string|max:5000',
         ]);
 
         $actionType = $request->input('action_type', 'save_and_whatsapp');
@@ -260,7 +264,10 @@ class ConsultationRequestController extends Controller
             $cleanPhone = '91' . $cleanPhone;
         }
 
-        $waMessage = $consultation->buildCustomerAppointmentWhatsAppMessage($zoomLink);
+        $customMessage = trim((string) ($validated['custom_whatsapp_message'] ?? ''));
+        $waMessage = $customMessage !== ''
+            ? $customMessage
+            : $consultation->buildCustomerAppointmentWhatsAppMessage($zoomLink);
         // Direct Web WhatsApp link opens WhatsApp Web in browser immediately
         $waUrl = !empty($cleanPhone) ? "https://web.whatsapp.com/send?phone={$cleanPhone}&text=" . rawurlencode($waMessage) : null;
 
@@ -331,5 +338,97 @@ class ConsultationRequestController extends Controller
             'success' => 'Appointment details & Zoom link prepared for Doctor on WhatsApp.',
             'launch_whatsapp' => $waUrl,
         ]);
+    }
+
+    /**
+     * Send consultation meeting / custom preview message directly to client via Email.
+     */
+    public function sendEmailToClient(Request $request, ConsultationRequest $consultation)
+    {
+        if (empty($consultation->email)) {
+            return back()->with('error', 'Cannot send email: no email address is recorded for this patient.');
+        }
+
+        if ($request->filled('zoom_link')) {
+            $zoomInput = trim((string) $request->input('zoom_link'));
+            if (!preg_match('/^https?:\/\//i', $zoomInput)) {
+                $zoomInput = 'https://' . $zoomInput;
+            }
+            $request->merge(['zoom_link' => $zoomInput]);
+        }
+
+        $validated = $request->validate([
+            'scheduled_at' => 'nullable|date',
+            'zoom_link' => 'nullable|url|max:500',
+            'doctor_profile_id' => 'nullable|exists:doctor_profiles,id',
+            'custom_whatsapp_message' => 'nullable|string|max:8000',
+            'email_subject' => 'nullable|string|max:255',
+        ]);
+
+        $updateData = [];
+        if (!empty($validated['scheduled_at'])) {
+            $updateData['scheduled_at'] = $validated['scheduled_at'];
+            $updateData['video_status'] = 'scheduled';
+        }
+        if (!empty($validated['zoom_link'])) {
+            $updateData['zoom_link'] = trim((string) $validated['zoom_link']);
+        }
+        if (!empty($validated['doctor_profile_id'])) {
+            $doctor = DoctorProfile::find($validated['doctor_profile_id']);
+            if ($doctor) {
+                $updateData['doctor_profile_id'] = $doctor->id;
+                $updateData['assigned_to'] = $doctor->name;
+                $updateData['doctor_phone'] = $doctor->phone;
+                $updateData['doctor_email'] = $doctor->email;
+            }
+        }
+
+        if (!empty($updateData)) {
+            $consultation->update($updateData);
+            $consultation->refresh();
+        }
+
+        $customMessage = trim((string) ($validated['custom_whatsapp_message'] ?? ''));
+        $emailBody = $customMessage !== ''
+            ? $customMessage
+            : $consultation->buildCustomerAppointmentEmailBody();
+        $emailSubject = trim((string) ($validated['email_subject'] ?? ''))
+            ?: $consultation->buildCustomerAppointmentEmailSubject();
+
+        MailConfigManager::applyStoredSettings();
+
+        if (MailConfigManager::isUnconfiguredLiveMailer()) {
+            $settingsUrl = route('admin.settings.index');
+            return back()->with('error', "Email was NOT sent because live SMTP is not configured yet (currently set to Log mode). Please open Settings ({$settingsUrl}), enter your SMTP Host, Email Username & App Password, and try again.");
+        }
+
+        try {
+            Mail::raw($emailBody, function ($mail) use ($consultation, $emailSubject) {
+                $mail->to($consultation->email, $consultation->name)
+                    ->subject($emailSubject);
+            });
+
+            $consultation->update([
+                'customer_notified_at' => now(),
+                'customer_notified_channel' => 'email',
+            ]);
+
+            return back()->with('success', "Email sent to client {$consultation->name} ({$consultation->email}) successfully!");
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Failed sending consultation email: ' . $e->getMessage());
+            return back()->with('error', 'Failed to send email via SMTP: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Download the patient's filled Clinical Intake Form as a PDF document.
+     */
+    public function downloadPatientPdf(ConsultationRequest $consultation)
+    {
+        $consultation->load('doctorProfile');
+        $pdf = Pdf::loadView('admin.consultations.patient_pdf', compact('consultation'))
+            ->setPaper('a4', 'portrait');
+
+        return $pdf->download("patient-form-{$consultation->reference_no}.pdf");
     }
 }

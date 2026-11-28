@@ -101,12 +101,16 @@ class CartApiController extends Controller
         $items = $cart->items->map(function ($item) use ($offerService) {
             $product = $item->product;
             $displayVariation = $item->variation ?: $product?->variations?->where('status', 'active')->first();
+            $regularUnitPrice = (float) ($displayVariation?->price ?: $product?->price ?: $item->price ?: 0);
             $price = $this->unitPrice($item);
             $gstPct = $product ? app(GstService::class)->productGstPercentage($product) : 0;
             $packageLabel = $displayVariation?->attr_val
                 ?: ($displayVariation?->weight ? rtrim(rtrim(number_format((float) $displayVariation->weight, 2, '.', ''), '0'), '.') . ' kg' : null);
 
-            $offerResult = $offerService->applyToItem($item->product_id, $price, (int) $item->qty);
+            $activeOffer = $offerService->getOfferForProduct($item->product_id);
+            $usesRegularBase = $activeOffer && in_array($activeOffer['offer_type'], ['percentage', 'flat'], true) && $regularUnitPrice > 0;
+            $offerBasePrice = $usesRegularBase ? $regularUnitPrice : $price;
+            $offerResult = $offerService->applyToItem($item->product_id, $offerBasePrice, (int) $item->qty);
             $effectivePrice = $offerResult['effective_unit_price'];
             $lineTotal = round($effectivePrice * $item->qty, 2);
 
@@ -120,7 +124,7 @@ class CartApiController extends Controller
                 'product_name' => $product ? $product->name : 'Product',
                 'image' => $product?->image_url,
                 'price' => $effectivePrice,
-                'original_price' => $price,
+                'original_price' => $offerBasePrice,
                 'has_product_offer' => $offerResult['has_offer'],
                 'item_discount' => $offerResult['total_discount'],
                 'free_qty' => $offerResult['free_qty'],

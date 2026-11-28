@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
+use App\Support\ExportPeriod;
+use App\Support\XlsxExporter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -14,7 +16,142 @@ class OrderController extends Controller
     {
         $this->markMenuSeen('orders');
 
-        $query = Order::with(['user', 'items.product', 'payment'])->withCount('items')->latest();
+        $query = $this->buildFilteredQuery($request)->withCount('items')->latest();
+
+        $orders = $query->paginate(15)->withQueryString();
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'data' => \App\Http\Resources\OrderResource::collection($orders),
+                'pagination' => [
+                    'total' => $orders->total(),
+                    'current_page' => $orders->currentPage(),
+                ],
+            ]);
+        }
+
+        return view('admin.orders.index', compact('orders'));
+    }
+
+    public function export(Request $request)
+    {
+        $resolved = ExportPeriod::resolve($request, 'monthly');
+
+        $query = $this->buildFilteredQuery($request, includeRequestDates: false)
+            ->with(['user', 'items.product', 'items.variation', 'payment', 'shippingMethod'])
+            ->latest();
+
+        if ($resolved['from'] && $resolved['to']) {
+            $query->whereBetween('created_at', [$resolved['from'], $resolved['to']]);
+        }
+
+        $orders = $query->get();
+
+        $headers = [
+            'Order Number',
+            'Order Date',
+            'Order Type',
+            'Order Status',
+            'Payment Status',
+            'Payment Method',
+            'Transaction ID',
+            'Customer Name',
+            'Customer Email',
+            'Customer Phone',
+            'Billing Name',
+            'Billing Phone',
+            'Billing Address',
+            'Shipping Name',
+            'Shipping Phone',
+            'Shipping Address',
+            'Customer State',
+            'Business Name',
+            'Customer GSTIN',
+            'Shipping Method / Courier',
+            'Tracking Number',
+            'Item Lines',
+            'Total Units',
+            'Items Details',
+            'Subtotal (Rs)',
+            'Discount (Rs)',
+            'GST Amount (Rs)',
+            'CGST (Rs)',
+            'SGST (Rs)',
+            'IGST (Rs)',
+            'Shipping Charge (Rs)',
+            'Grand Total (Rs)',
+            'Invoice Number',
+            'Admin Note',
+        ];
+
+        $parseAddress = function (?string $raw): array {
+            $parts = array_values(array_filter(array_map('trim', explode(',', (string) $raw))));
+            return [
+                'name' => $parts[0] ?? '',
+                'phone' => $parts[1] ?? '',
+                'address' => count($parts) > 2 ? implode(', ', array_slice($parts, 2)) : (string) $raw,
+            ];
+        };
+
+        $rows = [];
+        foreach ($orders as $order) {
+            $bill = $parseAddress($order->bill_addr);
+            $ship = $parseAddress($order->ship_addr);
+
+            $itemSummary = $order->items->map(function ($item) {
+                $name = $item->product_name ?: ($item->product?->name ?? 'Product');
+                $pack = $item->variation?->attr_val ? ' (' . $item->variation->attr_val . ')' : '';
+                $lineTotal = number_format((float) $item->total, 2, '.', '');
+                return "{$name}{$pack} x {$item->qty} [Rs {$lineTotal}]";
+            })->implode(' | ');
+
+            $rows[] = [
+                'Order Number' => '#' . $order->order_num,
+                'Order Date' => $order->created_at?->format('Y-m-d H:i') ?? '-',
+                'Order Type' => ucfirst(str_replace('_', ' ', (string) ($order->order_type ?? 'standard'))),
+                'Order Status' => ucfirst((string) $order->status),
+                'Payment Status' => ucfirst((string) $order->pay_status),
+                'Payment Method' => strtoupper(str_replace('_', ' ', (string) ($order->payment?->method ?: $order->payment_method ?: '-'))),
+                'Transaction ID' => (string) ($order->payment?->txn_id ?: $order->txn_id ?: '-'),
+                'Customer Name' => (string) ($order->user?->name ?: ($ship['name'] ?: 'Guest')),
+                'Customer Email' => (string) ($order->user?->email ?? '-'),
+                'Customer Phone' => (string) ($order->user?->phone ?: ($ship['phone'] ?: ($bill['phone'] ?: '-'))),
+                'Billing Name' => $bill['name'] ?: ($order->user?->name ?? '-'),
+                'Billing Phone' => $bill['phone'] ?: ($order->user?->phone ?? '-'),
+                'Billing Address' => $bill['address'] ?: '-',
+                'Shipping Name' => $ship['name'] ?: ($order->user?->name ?? '-'),
+                'Shipping Phone' => $ship['phone'] ?: ($order->user?->phone ?? '-'),
+                'Shipping Address' => $ship['address'] ?: '-',
+                'Customer State' => (string) ($order->customer_state ?? '-'),
+                'Business Name' => (string) ($order->business_name ?? '-'),
+                'Customer GSTIN' => (string) ($order->customer_gstin ?? '-'),
+                'Shipping Method / Courier' => (string) ($order->shippingMethod?->name ?: ($order->courier ?: '-')),
+                'Tracking Number' => (string) ($order->tracking_num ?? '-'),
+                'Item Lines' => (string) $order->items->count(),
+                'Total Units' => (string) $order->items->sum('qty'),
+                'Items Details' => $itemSummary ?: '-',
+                'Subtotal (Rs)' => number_format((float) $order->subtotal, 2, '.', ''),
+                'Discount (Rs)' => number_format((float) $order->discount, 2, '.', ''),
+                'GST Amount (Rs)' => number_format((float) $order->gst_amt, 2, '.', ''),
+                'CGST (Rs)' => number_format((float) ($order->cgst_amt ?? 0), 2, '.', ''),
+                'SGST (Rs)' => number_format((float) ($order->sgst_amt ?? 0), 2, '.', ''),
+                'IGST (Rs)' => number_format((float) ($order->igst_amt ?? 0), 2, '.', ''),
+                'Shipping Charge (Rs)' => number_format((float) $order->ship_charge, 2, '.', ''),
+                'Grand Total (Rs)' => number_format((float) $order->total, 2, '.', ''),
+                'Invoice Number' => (string) ($order->invoice_number ?? '-'),
+                'Admin Note' => (string) ($order->admin_note ?? ''),
+            ];
+        }
+
+        $fileName = "prakruti_orders_export_{$resolved['slug']}.xlsx";
+
+        return XlsxExporter::download('Orders Report', $headers, $rows, $fileName);
+    }
+
+    private function buildFilteredQuery(Request $request, bool $includeRequestDates = true)
+    {
+        $query = Order::with(['user', 'items.product', 'payment']);
 
         // 1. Order Number / Tracking / Search
         if ($request->filled('order_num')) {
@@ -63,12 +200,14 @@ class OrderController extends Controller
             $query->where('courier', 'like', '%' . trim($request->courier) . '%');
         }
 
-        // 4. Date Range Filters
-        if ($request->filled('date_from')) {
-            $query->whereDate('created_at', '>=', $request->date_from);
-        }
-        if ($request->filled('date_to')) {
-            $query->whereDate('created_at', '<=', $request->date_to);
+        // 4. Date Range Filters (used by paginated index)
+        if ($includeRequestDates) {
+            if ($request->filled('date_from')) {
+                $query->whereDate('created_at', '>=', $request->date_from);
+            }
+            if ($request->filled('date_to')) {
+                $query->whereDate('created_at', '<=', $request->date_to);
+            }
         }
 
         // 5. Amount Range Filters
@@ -93,20 +232,7 @@ class OrderController extends Controller
             });
         }
 
-        $orders = $query->paginate(15)->withQueryString();
-
-        if ($request->wantsJson() || $request->ajax()) {
-            return response()->json([
-                'success' => true,
-                'data' => \App\Http\Resources\OrderResource::collection($orders),
-                'pagination' => [
-                    'total' => $orders->total(),
-                    'current_page' => $orders->currentPage(),
-                ],
-            ]);
-        }
-
-        return view('admin.orders.index', compact('orders'));
+        return $query;
     }
 
     public function show(Order $order)

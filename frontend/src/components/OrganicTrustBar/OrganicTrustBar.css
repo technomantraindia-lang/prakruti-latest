@@ -15,9 +15,9 @@
 
 .organic-trust-bar-card {
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: 470px 1fr;
   align-items: center;
-  gap: 40px;
+  gap: 36px;
   background: #ffffff;
   border: 1px solid #e5ded2;
   border-radius: 20px;
@@ -183,7 +183,7 @@
    Responsive Adaptations
    ========================================================================== */
 
-@media (max-width: 900px) {
+@media (max-width: 1050px) {
   .organic-trust-bar-card {
     grid-template-columns: 1fr;
     gap: 22px;

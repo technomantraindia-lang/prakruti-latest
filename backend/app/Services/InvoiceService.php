@@ -77,6 +77,7 @@ class InvoiceService
                 'hsn_code' => $hsn,
                 'batch_number' => $item->batch_number,
                 'qty' => $qty,
+                'discount' => (float) ($item->discount ?? 0),
                 'unit_taxable' => $unitTaxable,
                 'taxable' => $taxable,
                 'gst_rate' => $gstRate,

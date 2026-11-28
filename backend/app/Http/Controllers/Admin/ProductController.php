@@ -87,7 +87,10 @@ class ProductController extends Controller
             $query->where('status', $request->status);
         }
         if ($lowStockOnly) {
-            $matchingProducts = $query->get()->filter(fn (Product $product) => $product->isLowStock())->values();
+            $matchingProducts = $query->get()->filter(
+                fn (Product $product) => $product->status === 'active'
+                    && $product->available_stock <= max((int) ($product->low_stock_qty ?? 0), 10)
+            )->values();
             $perPage = 15;
             $page = LengthAwarePaginator::resolveCurrentPage();
             $products = new LengthAwarePaginator(
@@ -107,13 +110,15 @@ class ProductController extends Controller
 
     public function create()
     {
-        return view('admin.products.create', $this->formData());
+        return view('admin.products.create', array_merge($this->formData(), [
+            'currentOffer' => null,
+        ]));
     }
 
     public function store(Request $request)
     {
         $data = $this->validateProduct($request);
-        $packages = $this->normalizePackageRows($data['packages'] ?? []);
+        $packages = $this->normalizePackageRows($data['packages'] ?? [], $request->input('promotional_offer'));
         unset($data['packages']);
         $data['product_information'] = $this->normalizeProductInformation($data['product_information'] ?? []);
         unset($data['clinical_report_image']);
@@ -184,6 +189,10 @@ class ProductController extends Controller
             $this->inventoryService->adjustStock($product, $initialStock, 'opening_stock');
         }
 
+        if ($request->has('promotional_offer')) {
+            app(\App\Services\ProductOfferService::class)->syncProductOffer($product->id, $request->input('promotional_offer'));
+        }
+
         return redirect()->route('admin.products.index')->with('success', 'Product created successfully.');
     }
 
@@ -215,13 +224,18 @@ class ProductController extends Controller
             'variations.multiAttributeValues.attributeValue',
         ]);
 
-        return view('admin.products.edit', array_merge(['product' => $product], $this->formData()));
+        $currentOffer = app(\App\Services\ProductOfferService::class)->getRawOfferForProduct($product->id);
+
+        return view('admin.products.edit', array_merge([
+            'product' => $product,
+            'currentOffer' => $currentOffer,
+        ], $this->formData()));
     }
 
     public function update(Request $request, Product $product)
     {
         $data = $this->validateProduct($request, $product->id);
-        $packages = $this->normalizePackageRows($data['packages'] ?? []);
+        $packages = $this->normalizePackageRows($data['packages'] ?? [], $request->input('promotional_offer'));
         $removedPackageIds = $data['removed_packages'] ?? [];
         unset($data['packages']);
         unset($data['removed_packages']);
@@ -317,6 +331,10 @@ class ProductController extends Controller
             $this->inventoryService->adjustStock($product, $targetStock, 'admin_product_update');
         }
 
+        if ($request->has('promotional_offer')) {
+            app(\App\Services\ProductOfferService::class)->syncProductOffer($product->id, $request->input('promotional_offer'));
+        }
+
         $returnFilters = array_filter(
             $request->only(['search', 'category_id', 'status', 'low_stock', 'page']),
             fn ($val) => $val !== null && $val !== ''
@@ -376,6 +394,8 @@ class ProductController extends Controller
             foreach ($galleryImages as $image) {
                 $this->uploader->delete($image);
             }
+
+            app(\App\Services\ProductOfferService::class)->syncProductOffer($product->id, null);
         } catch (QueryException) {
             return redirect()
                 ->route('admin.products.index', $returnFilters)
@@ -1027,7 +1047,11 @@ class ProductController extends Controller
             'product_information.full_ingredients_list' => 'nullable|string|max:10000',
             'product_information.clinically_tested' => 'nullable|string|max:5000',
             'product_information.faqs' => 'nullable|string|max:10000',
+            'product_information.feature_boxes' => 'nullable|array|max:3',
+            'product_information.feature_boxes.*.title' => 'nullable|string|max:120',
+            'product_information.feature_boxes.*.subtitle' => 'nullable|string|max:300',
             'certificate_reports' => 'nullable|array',
+            'certificate_reports.*.pack_size' => 'nullable|string|max:100',
             'certificate_reports.*.title' => 'nullable|string|max:255',
             'certificate_reports.*.short_desc' => 'nullable|string|max:255',
             'certificate_reports.*.image' => 'nullable|string|max:500',
@@ -1047,6 +1071,28 @@ class ProductController extends Controller
             'gallery.*' => 'nullable|image',
             'remove_gallery' => 'nullable|array',
             'remove_gallery.*' => 'nullable|integer|exists:product_images,id',
+        ], [
+            'packages.required' => 'Please add at least one package size before saving.',
+            'packages.*.label.distinct' => 'Each package size label must be unique (duplicate package label found).',
+            'certificate_reports_file.*.image' => 'Each Certificate Report file must be a valid image (JPG, PNG, or WebP).',
+            'certificate_reports_file.*.max' => 'Each Certificate Report image must not exceed 12 MB.',
+            'gallery.max' => 'You can upload a maximum of ' . self::PRODUCT_DETAIL_IMAGE_MAX . ' product detail photos.',
+            'gallery.*.image' => 'Every Detail Gallery Photo must be a valid image file.',
+        ], [
+            'name' => 'Product Name',
+            'sku' => 'Product SKU',
+            'category_id' => 'Category',
+            'packages.*.label' => 'Package Display Label',
+            'packages.*.price' => 'Package Regular Price',
+            'packages.*.stock_qty' => 'Package Stock Quantity',
+            'packages.*.sku' => 'Package SKU',
+            'image' => 'Main Product Photo',
+            'gallery' => 'Detail Gallery Photos',
+            'gallery.*' => 'Detail Gallery Photo',
+            'nutrition_image' => 'Nutrition Packaging Proof Image',
+            'certificate_reports.*.title' => 'Certificate Report Title',
+            'certificate_reports.*.pack_size' => 'Certificate Pack Size',
+            'certificate_reports_file.*' => 'Certificate Report Image',
         ]);
 
         $validator->after(function ($validator) use ($request, $id) {
@@ -1206,9 +1252,14 @@ class ProductController extends Controller
         ];
     }
 
-    private function normalizePackageRows(array $rows): array
+    private function normalizePackageRows(array $rows, ?array $offerData = null): array
     {
         $packages = [];
+
+        $hasOfferPayload = $offerData !== null;
+        $hasActiveOffer = !empty($offerData) && !empty($offerData['enabled']) && !empty($offerData['is_active']);
+        $offerType = $offerData['offer_type'] ?? 'percentage';
+        $discountVal = (float) ($offerData['discount_val'] ?? 0);
 
         foreach ($rows as $row) {
             $label = trim((string) ($row['label'] ?? ''));
@@ -1217,12 +1268,31 @@ class ProductController extends Controller
                 continue;
             }
 
+            $price = (float) ($row['price'] ?? 0);
+            $salePrice = null;
+
+            if ($hasOfferPayload) {
+                // Sale price is managed solely by an active percentage/flat promotional discount.
+                if ($hasActiveOffer && $price > 0 && $discountVal > 0) {
+                    if ($offerType === 'percentage') {
+                        $pct = min(100, max(0, $discountVal));
+                        $computed = round($price * (1 - ($pct / 100)), 2);
+                        $salePrice = ($computed > 0 && $computed < $price) ? $computed : null;
+                    } elseif ($offerType === 'flat') {
+                        $computed = max(0, round($price - $discountVal, 2));
+                        $salePrice = ($computed > 0 && $computed < $price) ? $computed : null;
+                    }
+                }
+            } elseif (isset($row['sale_price']) && $row['sale_price'] !== '') {
+                $salePrice = (float) $row['sale_price'];
+            }
+
             $packages[] = [
                 'id' => $row['id'] ?? null,
                 'label' => $label,
                 'sku' => !empty($row['sku']) ? trim($row['sku']) : null,
-                'price' => (float) ($row['price'] ?? 0),
-                'sale_price' => isset($row['sale_price']) && $row['sale_price'] !== '' ? (float) $row['sale_price'] : null,
+                'price' => $price,
+                'sale_price' => $salePrice,
                 'stock_qty' => max((int) ($row['stock_qty'] ?? 0), 0),
                 'status' => $row['status'] ?? 'active',
             ];
@@ -1249,6 +1319,26 @@ class ProductController extends Controller
         ])->map(fn ($value) => filled($value) ? trim((string) $value) : null)
             ->filter()
             ->all();
+
+        if (!empty($info['feature_boxes']) && is_array($info['feature_boxes'])) {
+            $boxes = [];
+            $hasAnyBox = false;
+            for ($i = 0; $i < 3; $i++) {
+                $box = $info['feature_boxes'][$i] ?? [];
+                $title = is_array($box) ? trim((string) ($box['title'] ?? '')) : '';
+                $subtitle = is_array($box) ? trim((string) ($box['subtitle'] ?? '')) : '';
+                if ($title !== '' || $subtitle !== '') {
+                    $hasAnyBox = true;
+                }
+                $boxes[] = [
+                    'title' => $title,
+                    'subtitle' => $subtitle,
+                ];
+            }
+            if ($hasAnyBox) {
+                $normalized['feature_boxes'] = $boxes;
+            }
+        }
 
         if (!empty($info['certificate_reports']) && is_array($info['certificate_reports'])) {
             $normalized['certificate_reports'] = $info['certificate_reports'];
@@ -1277,7 +1367,7 @@ class ProductController extends Controller
                     if ($existingImage) {
                         $this->uploader->delete($existingImage);
                     }
-                    continue;
+                    $existingImage = null;
                 }
 
                 $imagePath = $existingImage;
@@ -1294,11 +1384,16 @@ class ProductController extends Controller
 
                 $title = trim((string)($item['title'] ?? ''));
                 $shortDesc = trim((string)($item['short_desc'] ?? ''));
+                $packSize = trim((string)($item['pack_size'] ?? ''));
+                if (strcasecmp($packSize, 'all') === 0) {
+                    $packSize = '';
+                }
 
                 if ($title !== '' || $imagePath !== null || $shortDesc !== '') {
                     $reports[] = [
                         'title' => $title ?: 'Lab Certificate Report',
                         'short_desc' => $shortDesc ?: 'Certified',
+                        'pack_size' => $packSize !== '' ? $packSize : null,
                         'image' => $imagePath,
                     ];
                 }

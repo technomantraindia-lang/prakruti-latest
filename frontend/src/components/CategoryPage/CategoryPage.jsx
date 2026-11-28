@@ -30,7 +30,7 @@ const getOriginalPrice = (product) => {
   const current = Number(product.price || 0);
   const givenOriginal = Number(product.originalPrice || product.original_price || product.mrp || product.compare_at_price || 0);
   if (givenOriginal > current) return givenOriginal;
-  return Math.max(current + 1, Math.round((current / 0.75) / 10) * 10);
+  return null;
 };
 
 const CategoryPage = ({ initialCategory, clearInitialCategory, onShopClick, onViewProduct, initialSearchQuery, clearInitialSearchQuery }) => {
