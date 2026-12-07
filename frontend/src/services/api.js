@@ -108,4 +108,12 @@ export const api = {
     const res = await apiClient('/doctor-profiles');
     return res.data || [];
   },
+  getOfferPopups: async () => {
+    try {
+      const res = await apiClient('/offer-popups');
+      return res.success && Array.isArray(res.data) ? res.data : [];
+    } catch {
+      return [];
+    }
+  },
 };

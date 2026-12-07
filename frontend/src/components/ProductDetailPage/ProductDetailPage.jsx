@@ -24,7 +24,29 @@ const getOriginalPrice = (product, currentPrice = Number(product?.price || 0)) =
     const multiplier = Number(product?.price || 0) ? currentPrice / Number(product.price || 1) : 1;
     return givenOriginal * multiplier;
   }
-  return Math.max(currentPrice + 1, Math.round((currentPrice / 0.75) / 10) * 10);
+  return null;
+};
+
+const DEFAULT_FEATURE_BOXES = [
+  { title: 'High in Protein', subtitle: 'Nutritionally dense' },
+  { title: 'Pure & Natural', subtitle: 'No chemical fertilizer, no preservative, no pesticides' },
+  { title: 'No Preservatives', subtitle: 'Lab test report' },
+];
+
+const normalizePackSizeKey = (value) => {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\b(packs?|bottles?|cans?|tins?|jars?|pouches?|sacks?|combos?)\b/g, ' ')
+    .replace(/(\d+(?:\.\d+)?)\s*(kg|kgs|kilo|kilogram|kilograms|g|gm|gms|gram|grams|ml|l|ltr|litre|litres|liter|liters|pcs|pc|piece|pieces)\b/g, (_, num, unit) => {
+      const normalizedUnit = unit.startsWith('k') ? 'kg'
+        : unit.startsWith('g') ? 'g'
+        : unit === 'ml' ? 'ml'
+        : (unit === 'l' || unit.startsWith('lit') || unit === 'ltr') ? 'l'
+        : 'pcs';
+      return `${num}${normalizedUnit}`;
+    })
+    .replace(/[^a-z0-9.]+/g, ' ')
+    .trim();
 };
 
 const renderMultilineText = (value) => {
@@ -151,14 +173,15 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
         const salePrice = variation.sale_price !== null && variation.sale_price !== undefined
           ? Number(variation.sale_price)
           : null;
+        const hasSalePrice = salePrice !== null && salePrice > 0 && salePrice < regularPrice;
 
         return {
           key: `variation-${variation.id}`,
           variantId: variation.id,
           label: variation.label || variation.package_size || variation.attributes?.Weight || 'Pack',
           sku: variation.sku || product.sku || null,
-          price: salePrice ?? regularPrice,
-          regularPrice,
+          price: hasSalePrice ? salePrice : regularPrice,
+          regularPrice: hasSalePrice ? regularPrice : null,
           availableStock: Number(variation.available_stock || 0),
           netQty: variation.net_qty ?? null,
           netUnit: variation.net_unit ?? null,
@@ -241,7 +264,9 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
   };
 
   const priceDisplay = Number(selectedPackage?.price ?? product.price ?? 0);
-  const originalPriceDisplay = Number(selectedPackage?.regularPrice ?? getOriginalPrice(product, priceDisplay));
+  const originalPriceDisplay = selectedPackage?.variantId
+    ? Number(selectedPackage.regularPrice || 0)
+    : Number(selectedPackage?.regularPrice || getOriginalPrice(product, priceDisplay) || 0);
   const currentSku = selectedPackage?.sku || product.sku || null;
   const showGheeDetailImage = String(product?.name || '').toLowerCase().includes('a2 gir cow ghee bilona');
   const productShortDescription = product.short_description || product.short_desc || product.description || `Premium quality ${product.name} sourced from trusted organic farms.`;
@@ -267,7 +292,16 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
     clinically_tested: product.product_information?.clinically_tested || '',
     clinical_report_image: product.product_information?.clinical_report_image || '',
     faqs: product.product_information?.faqs || '',
+    farmer_name: String(product.product_information?.farmer_name || '').trim(),
+    farmer_location: String(product.product_information?.farmer_location || '').trim(),
+    farmer_taluka_district: String(product.product_information?.farmer_taluka_district || '').trim(),
   };
+
+  const hasFarmerTraceability = Boolean(
+    productInformation.farmer_name ||
+    productInformation.farmer_location ||
+    productInformation.farmer_taluka_district
+  );
 
   const ingredientLines = productInformation.key_ingredients
     .split(/[,\n]/)
@@ -290,21 +324,62 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
   const rawCertificateReports = Array.isArray(product.product_information?.certificate_reports)
     ? product.product_information.certificate_reports
     : [];
-  const certificateReports = rawCertificateReports.length > 0
-    ? rawCertificateReports
-    : (productInformation.clinical_report_image
-        ? [{
-            title: 'In-Vivo & In-Vitro',
-            short_desc: productInformation.clinically_tested ? productInformation.clinically_tested.slice(0, 35) : 'Certified',
-            image_url: productInformation.clinical_report_image,
-          }]
-        : sampleCertificateReports);
+  const hasConfiguredCertificateReports = rawCertificateReports.length > 0 || Boolean(productInformation.clinical_report_image);
+
+  const certificateReports = useMemo(() => {
+    if (rawCertificateReports.length > 0) {
+      const selectedLabel = String(selectedPackage?.label || '').trim();
+      const selectedRaw = selectedLabel.toLowerCase();
+      const selectedNorm = normalizePackSizeKey(selectedLabel);
+
+      return rawCertificateReports.filter((report) => {
+        const reportPack = String(report?.pack_size || '').trim();
+        if (!reportPack || reportPack.toLowerCase() === 'all') {
+          return true;
+        }
+        if (!selectedRaw) {
+          return false;
+        }
+        const reportRaw = reportPack.toLowerCase();
+        if (reportRaw === selectedRaw) {
+          return true;
+        }
+        const reportNorm = normalizePackSizeKey(reportPack);
+        return Boolean(reportNorm && selectedNorm && reportNorm === selectedNorm);
+      });
+    }
+
+    if (productInformation.clinical_report_image) {
+      return [{
+        title: 'In-Vivo & In-Vitro',
+        short_desc: productInformation.clinically_tested ? productInformation.clinically_tested.slice(0, 35) : 'Certified',
+        image_url: productInformation.clinical_report_image,
+      }];
+    }
+
+    return hasConfiguredCertificateReports ? [] : sampleCertificateReports;
+  }, [rawCertificateReports, selectedPackage?.label, productInformation.clinical_report_image, productInformation.clinically_tested, hasConfiguredCertificateReports]);
+
+  const rawFeatureBoxes = Array.isArray(product.product_information?.feature_boxes)
+    ? product.product_information.feature_boxes
+    : [];
+  const featureBoxes = DEFAULT_FEATURE_BOXES.map((def, idx) => {
+    const custom = rawFeatureBoxes[idx] || {};
+    return {
+      title: String(custom.title || '').trim() || def.title,
+      subtitle: String(custom.subtitle || '').trim() || def.subtitle,
+    };
+  });
 
   const [openAccordion, setOpenAccordion] = useState({
     reports: true,
   });
   const [productInfoTab, setProductInfoTab] = useState('what_is_it');
   const [activeReportModal, setActiveReportModal] = useState(null);
+
+  useEffect(() => {
+    setActiveReportModal(null);
+  }, [packSize, product?.id]);
 
   const toggleAccordion = (key) => {
     setOpenAccordion((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -336,30 +411,77 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
         {/* Product Details Grid */}
         <div className="product-details-grid-rebuilt">
           
-          {/* Left Column: Thumbnails + Main Showcase */}
-          <div className="image-showcase-container">
-            {/* Vertical thumbnails strip */}
-            <div className="thumbnails-strip">
-              {productImages.map((img, idx) => (
-                <div 
-                  key={idx} 
-                  className={`thumb-box ${activeImage === img ? 'active' : ''}`}
-                  onClick={() => setActiveImage(img)}
-                >
-                  <img src={img} alt={`Thumbnail view ${idx + 1}`} />
-                </div>
-              ))}
+          {/* Left Column: Thumbnails + Main Showcase + Conditional Farmer Traceability */}
+          <div className="left-showcase-column">
+            <div className="image-showcase-container">
+              {/* Vertical thumbnails strip */}
+              <div className="thumbnails-strip">
+                {productImages.map((img, idx) => (
+                  <div 
+                    key={idx} 
+                    className={`thumb-box ${activeImage === img ? 'active' : ''}`}
+                    onClick={() => setActiveImage(img)}
+                  >
+                    <img src={img} alt={`Thumbnail view ${idx + 1}`} />
+                  </div>
+                ))}
+              </div>
+
+              {/* Large Main Showcase Panel */}
+              <div className="main-display-frame">
+                <img src={activeImage} alt={product.name} className="active-showcase-img" />
+                <span className="organic-badge-label">🌱 Pure &amp; Natural</span>
+                {productImages.length > 1 && (
+                  <span className="gallery-count-label">{productImages.length} Photos</span>
+                )}
+                <button className="expand-view-trigger" title="Expand View" aria-label="Expand image view">🔍</button>
+              </div>
             </div>
 
-            {/* Large Main Showcase Panel */}
-            <div className="main-display-frame">
-              <img src={activeImage} alt={product.name} className="active-showcase-img" />
-              <span className="organic-badge-label">🌱 Pure &amp; Natural</span>
-              {productImages.length > 1 && (
-                <span className="gallery-count-label">{productImages.length} Photos</span>
-              )}
-              <button className="expand-view-trigger" title="Expand View" aria-label="Expand image view">🔍</button>
-            </div>
+            {hasFarmerTraceability && (
+              <div className="farmer-traceability-card" data-testid="farmer-traceability-card">
+                <div className="farmer-traceability-avatar" aria-hidden="true">
+                  <svg viewBox="0 0 64 64" width="52" height="52" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="32" cy="32" r="31" fill="#edf6e5" />
+                    <path d="M16 58 C17 44 47 44 48 58 Z" fill="#2d5a27" />
+                    <path d="M25 46 L32 51 L39 46 L36 42 L28 42 Z" fill="#f7faf4" />
+                    <rect x="23" y="46" width="3.5" height="12" rx="1.5" fill="#1f431b" />
+                    <rect x="37.5" y="46" width="3.5" height="12" rx="1.5" fill="#1f431b" />
+                    <circle cx="24.75" cy="48.5" r="1.3" fill="#e6b84c" />
+                    <circle cx="39.25" cy="48.5" r="1.3" fill="#e6b84c" />
+                    <rect x="28" y="38" width="8" height="6" rx="3" fill="#e7b38b" />
+                    <circle cx="22.5" cy="31" r="2.2" fill="#e7b38b" />
+                    <circle cx="41.5" cy="31" r="2.2" fill="#e7b38b" />
+                    <path d="M22.5 28 C22.5 22 41.5 22 41.5 28 L41.5 31.5 C41.5 37 37.2 41 32 41 C26.8 41 22.5 37 22.5 31.5 Z" fill="#f2c49e" />
+                    <circle cx="28" cy="30.5" r="1.35" fill="#2b2118" />
+                    <circle cx="36" cy="30.5" r="1.35" fill="#2b2118" />
+                    <path d="M26 27.5 Q28 26.3 30 27.5" stroke="#5c3b20" strokeWidth="1.2" strokeLinecap="round" />
+                    <path d="M34 27.5 Q36 26.3 38 27.5" stroke="#5c3b20" strokeWidth="1.2" strokeLinecap="round" />
+                    <path d="M28.5 34.5 Q32 37.5 35.5 34.5" stroke="#6b3e26" strokeWidth="1.6" strokeLinecap="round" />
+                    <path d="M20 22 C20 13.5 44 13.5 44 22 Z" fill="#d89b48" stroke="#7a4b1e" strokeWidth="1.4" />
+                    <path d="M20.5 20.5 H43.5 V23 H20.5 Z" fill="#2d5a27" />
+                    <ellipse cx="32" cy="23.2" rx="19" ry="3.4" fill="#e8b668" stroke="#7a4b1e" strokeWidth="1.4" />
+                  </svg>
+                </div>
+                <div className="farmer-traceability-info">
+                  {productInformation.farmer_name && (
+                    <div className="farmer-traceability-title">
+                      Farm By {productInformation.farmer_name}
+                    </div>
+                  )}
+                  {productInformation.farmer_location && (
+                    <div className="farmer-traceability-district">
+                      Grown in {productInformation.farmer_location}
+                    </div>
+                  )}
+                  {productInformation.farmer_taluka_district && (
+                    <div className="farmer-traceability-name">
+                      {productInformation.farmer_taluka_district}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right Column: Detailed Specifications */}
@@ -391,7 +513,9 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
             {/* Pricing Section */}
             <div className="pricing-showcase-box">
               <div className="detail-price-row">
-                <span className="detail-original-price">{formatPrice(originalPriceDisplay)}</span>
+                {originalPriceDisplay > priceDisplay && (
+                  <span className="detail-original-price">{formatPrice(originalPriceDisplay)}</span>
+                )}
                 <span className="price-tag-value">{formatPrice(priceDisplay)}</span>
                 {product.offer?.has_offer && (
                   <span style={{ background: '#e11d48', color: '#fff', fontSize: '0.8rem', fontWeight: 800, padding: '3px 10px', borderRadius: '4px', marginLeft: '10px', letterSpacing: '0.02em', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -465,29 +589,17 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
               </button>
             </div>
 
-            {/* Highlights features grid (High in Protein, Pure & Natural, No Preservatives) */}
+            {/* Highlights features grid (Admin customizable 3 feature boxes) */}
             <div className="features-highlight-grid">
-              <div className="feature-card-item">
-                <span className="feature-icon" aria-hidden="true"><FiActivity /></span>
-                <div className="feature-text">
-                  <h4>High in Protein</h4>
-                  <p>Nutritionally dense</p>
+              {[FiActivity, FiFeather, FiFileText].map((IconComp, boxIndex) => (
+                <div className="feature-card-item" key={boxIndex}>
+                  <span className="feature-icon" aria-hidden="true"><IconComp /></span>
+                  <div className="feature-text">
+                    <h4>{featureBoxes[boxIndex].title}</h4>
+                    <p>{renderMultilineText(featureBoxes[boxIndex].subtitle)}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="feature-card-item">
-                <span className="feature-icon" aria-hidden="true"><FiFeather /></span>
-                <div className="feature-text">
-                  <h4>Pure &amp; Natural</h4>
-                  <p>No chemical fertilizer, no preservative, no pesticides</p>
-                </div>
-              </div>
-              <div className="feature-card-item">
-                <span className="feature-icon" aria-hidden="true"><FiFileText /></span>
-                <div className="feature-text">
-                  <h4>No Preservatives</h4>
-                  <p>Lab test report</p>
-                </div>
-              </div>
+              ))}
             </div>
 
             {/* Hyphen-Style Product Accordions (Only displayed if content is provided by admin) */}
@@ -641,7 +753,12 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
                                   </svg>
                                 </span>
                               </div>
-                              <p className="hyphen-report-card-desc">{report.short_desc || 'Certified'}</p>
+                              <p className="hyphen-report-card-desc">
+                                {report.short_desc || 'Certified'}
+                                {report.pack_size ? (
+                                  <span className="hyphen-report-pack-pill">{report.pack_size}</span>
+                                ) : null}
+                              </p>
                               <button
                                 type="button"
                                 className="hyphen-report-check-btn"
@@ -881,9 +998,14 @@ const ProductDetailPage = ({ productId, onBack, onNavigateProduct, onBuyNow }) =
                   </span>
                   <div>
                     <h3>{activeReportModal.title || 'Lab Test Certificate'}</h3>
-                    {activeReportModal.short_desc && (
-                      <span className="hyphen-report-modal-badge">{activeReportModal.short_desc}</span>
-                    )}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                      {activeReportModal.short_desc && (
+                        <span className="hyphen-report-modal-badge">{activeReportModal.short_desc}</span>
+                      )}
+                      {activeReportModal.pack_size && (
+                        <span className="hyphen-report-pack-pill">{activeReportModal.pack_size}</span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <button

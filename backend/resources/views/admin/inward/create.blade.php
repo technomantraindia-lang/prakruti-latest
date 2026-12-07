@@ -13,7 +13,8 @@
     #itemsTable tbody { display: flex; flex-direction: column; gap: 1rem; }
     #itemsTable tr.item-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; padding: 1rem; border: 1px solid #dce5df; border-left: 4px solid #2d7a46; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgba(33, 65, 45, .06); }
     #itemsTable tr.item-row::before { content: 'Stock line'; grid-column: 1 / -1; color: #2d7a46; font-size: .9rem; font-weight: 700; border-bottom: 1px solid #e1ebe4; padding-bottom: .65rem; }
-    #itemsTable td { border: 0; padding: 0; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+    #itemsTable td { border: 0; padding: 0; display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; }
+    #itemsTable td .form-control, #itemsTable td .form-select { min-height: 40px; }
     #itemsTable td::before { color: #33443a; font-size: .78rem; font-weight: 700; margin-bottom: .35rem; }
     #itemsTable td:nth-child(1) { grid-column: span 4; } #itemsTable td:nth-child(1)::before { content: 'Product *'; }
     #itemsTable td:nth-child(2) { grid-column: span 4; } #itemsTable td:nth-child(2)::before { content: 'Packaging / Size'; }
@@ -75,17 +76,7 @@
                     <input type="date" name="received_date" class="form-control" value="{{ old('received_date', date('Y-m-d')) }}" required>
                 </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-bold">Inward Freight / Transport (₹)</label>
-                    <input type="number" step="0.01" name="inward_freight_charge" id="freightInput" class="form-control" value="{{ old('inward_freight_charge', '0.00') }}" placeholder="0.00">
-                    <small class="text-muted">Will be apportioned into landed cost per unit.</small>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label fw-bold">Handling / Unloading Charge (₹)</label>
-                    <input type="number" step="0.01" name="inward_handling_charge" id="handlingInput" class="form-control" value="{{ old('inward_handling_charge', '0.00') }}" placeholder="0.00">
-                    <small class="text-muted">Included in total inventory valuation.</small>
-                </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <label class="form-label fw-bold">Payment Status <span class="text-danger">*</span></label>
                     <select name="payment_status" id="paymentStatusSelect" class="form-select fw-semibold" required>
                         <option value="unpaid" @selected(old('payment_status', 'unpaid') == 'unpaid')>
@@ -97,9 +88,91 @@
                     </select>
                     <small class="text-muted">Will reflect on GRN &amp; vendor bill.</small>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-8">
                     <label class="form-label fw-bold">Notes / Delivery Remarks</label>
                     <input type="text" name="notes" class="form-control" value="{{ old('notes') }}" placeholder="e.g. Received in good condition">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Freight & Landed Cost Charges Card -->
+    @php
+        $oldExtraCharges = old('extra_charges', []);
+        if (!is_array($oldExtraCharges)) {
+            $oldExtraCharges = [];
+        }
+    @endphp
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="card-title mb-0"><i class="fas fa-truck-loading me-2 text-success"></i> Freight &amp; Landed Cost Charges (₹)</h5>
+                <small class="text-muted">All charges entered here are automatically summed and allocated into per-unit landed inventory cost.</small>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-6">
+                    Total Charges: <span id="chargesHeaderTotal">₹0.00</span>
+                </span>
+                <button type="button" class="btn btn-sm btn-outline-success fw-semibold" id="addExtraChargeBtn">
+                    <i class="fas fa-plus me-1"></i> Add Other Cost
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold">Inward Freight / Transport (₹)</label>
+                    <input type="number" step="0.01" min="0" name="inward_freight_charge" id="freightInput" class="form-control landed-charge-input" value="{{ old('inward_freight_charge', '0.00') }}" placeholder="0.00">
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold">Handling / Unloading Charge (₹)</label>
+                    <input type="number" step="0.01" min="0" name="inward_handling_charge" id="handlingInput" class="form-control landed-charge-input" value="{{ old('inward_handling_charge', '0.00') }}" placeholder="0.00">
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold">Marketing Charge (₹)</label>
+                    <input type="number" step="0.01" min="0" name="marketing_charge" class="form-control landed-charge-input" value="{{ old('marketing_charge', '0.00') }}" placeholder="0.00">
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold">Storage Area Price (₹)</label>
+                    <input type="number" step="0.01" min="0" name="storage_charge" class="form-control landed-charge-input" value="{{ old('storage_charge', '0.00') }}" placeholder="0.00">
+                </div>
+                <div class="col-md-4 col-sm-6">
+                    <label class="form-label fw-bold">Monogram / Packaging Charge (₹)</label>
+                    <input type="number" step="0.01" min="0" name="monogram_charge" class="form-control landed-charge-input" value="{{ old('monogram_charge', '0.00') }}" placeholder="0.00">
+                </div>
+                <div class="col-md-4 col-sm-6">
+                    <label class="form-label fw-bold">Local Charge (₹)</label>
+                    <input type="number" step="0.01" min="0" name="local_charge" class="form-control landed-charge-input" value="{{ old('local_charge', '0.00') }}" placeholder="0.00">
+                </div>
+                <div class="col-md-4 col-sm-6">
+                    <label class="form-label fw-bold">Other Cost (₹)</label>
+                    <input type="number" step="0.01" min="0" name="other_charge" class="form-control landed-charge-input" value="{{ old('other_charge', '0.00') }}" placeholder="0.00">
+                </div>
+            </div>
+
+            <div id="extraChargesWrapper" class="mt-3 pt-3 border-top {{ empty($oldExtraCharges) ? 'd-none' : '' }}">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small fw-bold text-secondary text-uppercase">Additional Custom Costs</span>
+                </div>
+                <div id="extraChargesList" class="vstack gap-2">
+                    @foreach($oldExtraCharges as $cIdx => $extraCharge)
+                        <div class="row g-2 align-items-center extra-charge-row">
+                            <div class="col-md-6">
+                                <input type="text" name="extra_charges[{{ $cIdx }}][label]" class="form-control form-control-sm" value="{{ $extraCharge['label'] ?? '' }}" placeholder="e.g. Toll Tax / Cold Storage / Testing Fee">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">₹</span>
+                                    <input type="number" step="0.01" min="0" name="extra_charges[{{ $cIdx }}][amount]" class="form-control extra-charge-amount" value="{{ $extraCharge['amount'] ?? '0.00' }}" placeholder="0.00">
+                                </div>
+                            </div>
+                            <div class="col-md-2">
+                                <button type="button" class="btn btn-sm btn-outline-danger w-100 remove-extra-charge-btn">
+                                    <i class="fas fa-trash me-1"></i> Remove
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
                 </div>
             </div>
         </div>
@@ -148,11 +221,9 @@
                             </select>
                         </td>
                         <td>
-                            <select class="form-select form-select-sm package-select" multiple size="1" aria-label="Select one or more packaging sizes">
+                            <select name="items[0][product_variation_id]" class="form-select form-select-sm package-select" aria-label="Select packaging size" disabled>
                                 <option value="">Choose product first...</option>
                             </select>
-                            <input type="hidden" name="items[0][product_variation_id]" class="package-id-input" value="">
-                            <small class="text-muted package-help">Choose one or more sizes; use Ctrl/Command for multiple.</small>
                         </td>
                         <td>
                             <input type="text" name="items[0][batch_number]" class="form-control form-control-sm font-monospace batch-input" placeholder="e.g. B-{{ date('ymd') }}-01" value="B-{{ date('ymd') }}-01" required>
@@ -210,7 +281,7 @@
                         <strong id="summaryTax">₹50.00</strong>
                     </div>
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Freight & Handling Expenses:</span>
+                        <span class="text-muted">Freight &amp; Landed Charges:</span>
                         <strong id="summaryExpenses" class="text-primary">₹0.00</strong>
                     </div>
                     <hr>
@@ -237,15 +308,16 @@ document.addEventListener('DOMContentLoaded', function () {
     let rowIndex = 1;
     const itemsBody = document.getElementById('itemsBody');
     const addRowBtn = document.getElementById('addRowBtn');
-    const freightInput = document.getElementById('freightInput');
-    const handlingInput = document.getElementById('handlingInput');
+    const extraChargesWrapper = document.getElementById('extraChargesWrapper');
+    const extraChargesList = document.getElementById('extraChargesList');
+    const addExtraChargeBtn = document.getElementById('addExtraChargeBtn');
+    let extraChargeIndex = extraChargesList ? extraChargesList.querySelectorAll('.extra-charge-row').length : 0;
     const productCatalog = @json($productOptions);
     const addProductUrl = @json(route('admin.products.create'));
 
     function syncPackaging(row, updateMrp = true) {
         const productSelect = row.querySelector('.product-select');
         const packageSelect = row.querySelector('.package-select');
-        const packageIdInput = row.querySelector('.package-id-input');
         const mrpInput = row.querySelector('.mrp-input');
         const productId = productSelect.value;
 
@@ -257,17 +329,25 @@ document.addEventListener('DOMContentLoaded', function () {
         const product = productCatalog[productId];
         const variations = product?.variations || [];
         packageSelect.innerHTML = '';
+        packageSelect.multiple = false;
+        packageSelect.removeAttribute('multiple');
+        packageSelect.removeAttribute('size');
 
         const defaultOption = document.createElement('option');
         defaultOption.value = '';
-        defaultOption.textContent = variations.length ? 'Select one or more packaging sizes...' : 'Default product package';
+        defaultOption.textContent = !productId
+            ? 'Choose product first...'
+            : (variations.length ? '-- Select packaging size --' : 'Default product package');
         packageSelect.appendChild(defaultOption);
 
         variations.forEach((variation) => {
             const option = document.createElement('option');
             option.value = variation.id;
             option.dataset.mrp = variation.mrp;
-            const packageDetails = [variation.sku ? `SKU: ${variation.sku}` : '', variation.weight ? `Weight: ${variation.weight}` : '']
+            const weightPart = variation.weight && String(variation.weight).trim().toLowerCase() !== String(variation.label || '').trim().toLowerCase()
+                ? `Weight: ${variation.weight}`
+                : '';
+            const packageDetails = [variation.sku ? `SKU: ${variation.sku}` : '', weightPart]
                 .filter(Boolean)
                 .join(' | ');
             option.textContent = `${variation.label || 'Package'}${packageDetails ? ` — ${packageDetails}` : ''}`;
@@ -275,10 +355,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         packageSelect.disabled = variations.length === 0;
-        packageSelect.multiple = variations.length > 0;
-        packageSelect.size = variations.length > 0 ? Math.min(Math.max(variations.length + 1, 3), 5) : 1;
-        packageSelect.required = false;
-        if (packageIdInput) packageIdInput.value = '';
+        packageSelect.required = variations.length > 0;
+        packageSelect.value = '';
 
         if (updateMrp && mrpInput) {
             mrpInput.value = variations.length ? '0.00' : Number(product?.mrp ?? 0).toFixed(2);
@@ -287,41 +365,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function setPackageSelection(row, variationId) {
         const packageSelect = row.querySelector('.package-select');
-        const packageIdInput = row.querySelector('.package-id-input');
         const mrpInput = row.querySelector('.mrp-input');
         const selectedOption = Array.from(packageSelect.options).find((option) => String(option.value) === String(variationId));
 
-        packageSelect.multiple = false;
-        packageSelect.size = 1;
         packageSelect.value = selectedOption ? String(variationId) : '';
-        if (packageIdInput) packageIdInput.value = selectedOption ? String(variationId) : '';
         if (mrpInput) mrpInput.value = Number(selectedOption?.dataset.mrp || 0).toFixed(2);
-    }
-
-    function splitPackageSelections(row) {
-        const packageSelect = row.querySelector('.package-select');
-        const selectedOptions = Array.from(packageSelect.selectedOptions).filter((option) => option.value);
-        if (!selectedOptions.length) {
-            row.querySelector('.package-id-input').value = '';
-            row.querySelector('.mrp-input').value = '0.00';
-            return;
-        }
-
-        const productId = row.querySelector('.product-select').value;
-        setPackageSelection(row, selectedOptions[0].value);
-        selectedOptions.slice(1).forEach((option) => addRow(productId, option.value));
-        updateRemoveButtons();
     }
 
     function syncMrpFromPackaging(row) {
         const product = productCatalog[row.querySelector('.product-select').value];
         const packageSelect = row.querySelector('.package-select');
         const selectedOption = packageSelect.options[packageSelect.selectedIndex];
-        const packageIdInput = row.querySelector('.package-id-input');
         const mrpInput = row.querySelector('.mrp-input');
         if (!mrpInput) return;
 
-        if (packageIdInput) packageIdInput.value = selectedOption?.value || '';
         mrpInput.value = Number(selectedOption?.dataset.mrp ?? product?.mrp ?? 0).toFixed(2);
     }
 
@@ -344,14 +401,18 @@ document.addEventListener('DOMContentLoaded', function () {
             totalTax += tax;
         });
 
-        const freight = parseFloat(freightInput.value) || 0;
-        const handling = parseFloat(handlingInput.value) || 0;
-        const totalExpenses = freight + handling;
+        let totalExpenses = 0;
+        document.querySelectorAll('.landed-charge-input, .extra-charge-amount').forEach((input) => {
+            totalExpenses += Math.max(0, parseFloat(input.value) || 0);
+        });
         const totalLanded = totalTaxable + totalTax + totalExpenses;
 
         document.getElementById('summaryTaxable').textContent = '₹' + totalTaxable.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         document.getElementById('summaryTax').textContent = '₹' + totalTax.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        document.getElementById('summaryExpenses').textContent = '₹' + totalExpenses.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const formattedExpenses = '₹' + totalExpenses.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('summaryExpenses').textContent = formattedExpenses;
+        const headerTotalEl = document.getElementById('chargesHeaderTotal');
+        if (headerTotalEl) headerTotalEl.textContent = formattedExpenses;
         document.getElementById('summaryLanded').textContent = '₹' + totalLanded.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     }
 
@@ -369,11 +430,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 </select>
             </td>
             <td>
-                <select class="form-select form-select-sm package-select" multiple size="1" aria-label="Select one or more packaging sizes">
+                <select name="items[${rowIndex}][product_variation_id]" class="form-select form-select-sm package-select" aria-label="Select packaging size" disabled>
                     <option value="">Choose product first...</option>
                 </select>
-                <input type="hidden" name="items[${rowIndex}][product_variation_id]" class="package-id-input" value="">
-                <small class="text-muted package-help">Choose one or more sizes; use Ctrl/Command for multiple.</small>
             </td>
             <td>
                 <input type="text" name="items[${rowIndex}][batch_number]" class="form-control form-control-sm font-monospace batch-input" placeholder="Batch No" value="B-{{ date('ymd') }}-0${rowIndex + 1}" required>
@@ -431,13 +490,12 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('inwardForm').addEventListener('submit', function (event) {
         const incompletePackage = Array.from(document.querySelectorAll('.item-row')).some((row) => {
             const packageSelect = row.querySelector('.package-select');
-            const packageId = row.querySelector('.package-id-input')?.value;
-            return !packageSelect.disabled && !packageId;
+            return packageSelect && !packageSelect.disabled && !packageSelect.value;
         });
 
         if (incompletePackage) {
             event.preventDefault();
-            alert('Please select at least one packaging size for every product line.');
+            alert('Please select a packaging size for every product line.');
         }
     });
 
@@ -451,11 +509,7 @@ document.addEventListener('DOMContentLoaded', function () {
             syncPackaging(row);
         });
         row.querySelector('.package-select').addEventListener('change', function () {
-            if (this.multiple) {
-                splitPackageSelections(row);
-            } else {
-                syncMrpFromPackaging(row);
-            }
+            syncMrpFromPackaging(row);
         });
 
         const qtyRecv = row.querySelector('.qty-recv');
@@ -487,8 +541,59 @@ document.addEventListener('DOMContentLoaded', function () {
         attachRowEvents(row);
         syncPackaging(row, false);
     });
-    freightInput.addEventListener('input', updateRowTotals);
-    handlingInput.addEventListener('input', updateRowTotals);
+
+    document.querySelectorAll('.landed-charge-input').forEach((input) => {
+        input.addEventListener('input', updateRowTotals);
+        input.addEventListener('change', updateRowTotals);
+    });
+
+    function bindExtraChargeRow(row) {
+        const amountInput = row.querySelector('.extra-charge-amount');
+        const removeBtn = row.querySelector('.remove-extra-charge-btn');
+        if (amountInput) {
+            amountInput.addEventListener('input', updateRowTotals);
+            amountInput.addEventListener('change', updateRowTotals);
+        }
+        if (removeBtn) {
+            removeBtn.addEventListener('click', function () {
+                row.remove();
+                if (extraChargesList && extraChargesList.querySelectorAll('.extra-charge-row').length === 0 && extraChargesWrapper) {
+                    extraChargesWrapper.classList.add('d-none');
+                }
+                updateRowTotals();
+            });
+        }
+    }
+
+    extraChargesList?.querySelectorAll('.extra-charge-row').forEach(bindExtraChargeRow);
+
+    addExtraChargeBtn?.addEventListener('click', function () {
+        if (!extraChargesList || !extraChargesWrapper) return;
+        extraChargesWrapper.classList.remove('d-none');
+        const row = document.createElement('div');
+        row.className = 'row g-2 align-items-center extra-charge-row';
+        row.innerHTML = `
+            <div class="col-md-6">
+                <input type="text" name="extra_charges[${extraChargeIndex}][label]" class="form-control form-control-sm" placeholder="e.g. Toll Tax / Cold Storage / Testing Fee" required>
+            </div>
+            <div class="col-md-4">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text">₹</span>
+                    <input type="number" step="0.01" min="0" name="extra_charges[${extraChargeIndex}][amount]" class="form-control extra-charge-amount" value="0.00" placeholder="0.00" required>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="btn btn-sm btn-outline-danger w-100 remove-extra-charge-btn">
+                    <i class="fas fa-trash me-1"></i> Remove
+                </button>
+            </div>
+        `;
+        extraChargesList.appendChild(row);
+        bindExtraChargeRow(row);
+        extraChargeIndex++;
+        updateRowTotals();
+    });
+
     updateRowTotals();
 });
 </script>

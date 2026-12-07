@@ -89,8 +89,14 @@ class CheckoutApiController extends Controller
                 }
 
                 // Authoritative Database Price (MRP - Inclusive of GST)
+                $regularUnitPrice = (float) ($variation?->price ?: $product->price ?: 0);
                 $itemPrice = \App\Support\PriceRules::forItem($product, $variation);
-                $offerResult = app(\App\Services\ProductOfferService::class)->applyToItem($product->id, $itemPrice, (int) $itemReq['qty']);
+                $offerService = app(\App\Services\ProductOfferService::class);
+                $activeOffer = $offerService->getOfferForProduct($product->id);
+                $offerBasePrice = ($activeOffer && in_array($activeOffer['offer_type'], ['percentage', 'flat'], true) && $regularUnitPrice > 0)
+                    ? $regularUnitPrice
+                    : $itemPrice;
+                $offerResult = $offerService->applyToItem($product->id, $offerBasePrice, (int) $itemReq['qty']);
                 $effectivePrice = $offerResult['effective_unit_price'];
                 $itemDiscount = $offerResult['total_discount'];
                 $lineTotal = round($effectivePrice * $itemReq['qty'], 2);
@@ -212,6 +218,7 @@ class CheckoutApiController extends Controller
                     'batch_number' => $fefoResult['primary_batch_number'] ?? null,
                     'qty' => $itemData['qty'],
                     'price' => $itemData['price'],
+                    'discount' => $itemData['discount'] ?? 0,
                     'gst_pct' => $itemData['gst_pct'],
                     'line_total' => $itemData['line_total'],
                 ]);

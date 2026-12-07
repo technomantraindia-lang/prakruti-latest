@@ -90,6 +90,96 @@
         </div>
     </div>
 </div>
+
+<!-- 🎁 Homepage Promotional Offer Popups (Posters Queue) -->
+<div class="card mt-4 border-0 shadow-sm">
+    <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="fs-4">🎁</span>
+            <div>
+                <h4 class="mb-0 fw-bold text-dark">Homepage Promotional Offer Posters</h4>
+                <p class="text-muted small mb-0">Upload offer posters (image or video) with a title. Shown automatically as a popup when customers open or refresh the homepage.</p>
+            </div>
+        </div>
+        <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="addPopupRowBtn">
+            <i class="fas fa-plus me-1"></i> Add Offer Poster
+        </button>
+    </div>
+
+    <div class="card-body p-3 p-md-4">
+        <form method="POST" action="{{ route('admin.banners.saveOfferPopups') }}" enctype="multipart/form-data" id="offerPopupsForm">
+            @csrf
+
+            <div class="table-responsive">
+                <table class="table align-middle" id="popupsTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 120px;">Preview</th>
+                            <th style="min-width: 220px;">Poster Title *</th>
+                            <th style="min-width: 260px;">Poster Image or Video *</th>
+                            <th style="width: 90px;" class="text-center">Active</th>
+                            <th style="width: 70px;" class="text-center">Remove</th>
+                        </tr>
+                    </thead>
+                    <tbody id="popupsTableBody">
+                        @forelse($offerPopups as $idx => $popup)
+                            @php
+                                $popupMediaUrl = $popup['media_url'] ?? '';
+                                if (!empty($popup['media_path'])) {
+                                    $popupMediaUrl = route('media.file', ['path' => $popup['media_path']]);
+                                }
+                                $isVid = ($popup['media_type'] ?? 'image') === 'video';
+                            @endphp
+                            <tr class="popup-row" data-index="{{ $idx }}">
+                                <input type="hidden" name="popups[{{ $idx }}][id]" value="{{ $popup['id'] ?? uniqid('popup_') }}">
+                                <input type="hidden" name="popups[{{ $idx }}][existing_media_path]" value="{{ $popup['media_path'] ?? '' }}">
+                                <input type="hidden" name="popups[{{ $idx }}][existing_media_type]" value="{{ $popup['media_type'] ?? 'image' }}">
+                                <td>
+                                    <div class="popup-preview-box rounded border bg-light d-flex align-items-center justify-content-center overflow-hidden" style="width: 100px; height: 64px;">
+                                        @if($popupMediaUrl)
+                                            @if($isVid)
+                                                <video src="{{ $popupMediaUrl }}" class="w-100 h-100" style="object-fit: cover;" muted playsinline></video>
+                                            @else
+                                                <img src="{{ $popupMediaUrl }}" alt="{{ $popup['title'] ?? 'Poster' }}" class="w-100 h-100" style="object-fit: cover;">
+                                            @endif
+                                        @else
+                                            <span class="text-muted small">No Media</span>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td>
+                                    <input type="text" name="popups[{{ $idx }}][title]" class="form-control form-control-sm" value="{{ $popup['title'] ?? '' }}" placeholder="e.g. Festival Special 20% Off" required>
+                                </td>
+                                <td>
+                                    <input type="file" name="popups[{{ $idx }}][media_file]" class="form-control form-control-sm popup-media-file-input" accept="image/*,video/mp4,video/webm,video/quicktime" {{ empty($popupMediaUrl) ? 'required' : '' }}>
+                                    <small class="text-muted">Upload poster image (PNG/JPG/WebP) or video (MP4/WebM).</small>
+                                </td>
+                                <td class="text-center">
+                                    <div class="form-check form-switch d-inline-block mb-0">
+                                        <input type="checkbox" name="popups[{{ $idx }}][is_active]" value="1" class="form-check-input" @checked(!empty($popup['is_active']))>
+                                    </div>
+                                </td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-outline-danger btn-sm remove-popup-btn" title="Delete poster"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr id="noPopupsRow">
+                                <td colspan="5" class="text-center text-muted py-4">
+                                    No promotional offer posters added yet. Click <strong>"+ Add Offer Poster"</strong> above to add one.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex justify-content-end mt-3">
+                <button type="submit" class="btn btn-success"><i class="fas fa-save me-1"></i> Save Offer Posters</button>
+            </div>
+        </form>
+    </div>
+</div>
 @endsection
 
 @push('styles')
@@ -147,6 +237,92 @@
         });
 
         refreshOrder();
+    })();
+
+    // Promotional Offer Popups Dynamic Rows (Title + Image/Video only)
+    (() => {
+        const addBtn = document.getElementById('addPopupRowBtn');
+        const tableBody = document.getElementById('popupsTableBody');
+        const noRow = document.getElementById('noPopupsRow');
+        if (!addBtn || !tableBody) return;
+
+        let nextIdx = tableBody.querySelectorAll('.popup-row').length + 10;
+
+        function bindRowEvents(row) {
+            const removeBtn = row.querySelector('.remove-popup-btn');
+            if (removeBtn) {
+                removeBtn.onclick = function () {
+                    row.remove();
+                    if (tableBody.querySelectorAll('.popup-row').length === 0 && noRow) {
+                        noRow.style.display = '';
+                    }
+                };
+            }
+
+            const fileInput = row.querySelector('.popup-media-file-input');
+            const previewBox = row.querySelector('.popup-preview-box');
+            if (fileInput && previewBox) {
+                fileInput.addEventListener('change', function () {
+                    const file = this.files?.[0];
+                    if (!file) return;
+                    const url = URL.createObjectURL(file);
+                    previewBox.innerHTML = '';
+                    if (file.type.startsWith('video/')) {
+                        const vid = document.createElement('video');
+                        vid.src = url;
+                        vid.className = 'w-100 h-100';
+                        vid.style.objectFit = 'cover';
+                        vid.muted = true;
+                        vid.playsInline = true;
+                        previewBox.appendChild(vid);
+                    } else {
+                        const img = document.createElement('img');
+                        img.src = url;
+                        img.className = 'w-100 h-100';
+                        img.style.objectFit = 'cover';
+                        img.onload = () => URL.revokeObjectURL(url);
+                        previewBox.appendChild(img);
+                    }
+                });
+            }
+        }
+
+        addBtn.addEventListener('click', () => {
+            if (noRow) noRow.style.display = 'none';
+            const tr = document.createElement('tr');
+            tr.className = 'popup-row';
+            tr.dataset.index = nextIdx;
+            tr.innerHTML = `
+                <input type="hidden" name="popups[${nextIdx}][id]" value="popup_${Date.now()}_${Math.random().toString(36).substring(2, 7)}">
+                <input type="hidden" name="popups[${nextIdx}][existing_media_path]" value="">
+                <input type="hidden" name="popups[${nextIdx}][existing_media_type]" value="image">
+                <td>
+                    <div class="popup-preview-box rounded border bg-light d-flex align-items-center justify-content-center overflow-hidden" style="width: 100px; height: 64px;">
+                        <span class="text-muted small">New</span>
+                    </div>
+                </td>
+                <td>
+                    <input type="text" name="popups[${nextIdx}][title]" class="form-control form-control-sm" placeholder="e.g. Festival Special 20% Off" required>
+                </td>
+                <td>
+                    <input type="file" name="popups[${nextIdx}][media_file]" class="form-control form-control-sm popup-media-file-input" accept="image/*,video/mp4,video/webm,video/quicktime" required>
+                    <small class="text-muted">Upload poster image (PNG/JPG/WebP) or video (MP4/WebM).</small>
+                </td>
+                <td class="text-center">
+                    <div class="form-check form-switch d-inline-block mb-0">
+                        <input type="checkbox" name="popups[${nextIdx}][is_active]" value="1" class="form-check-input" checked>
+                    </div>
+                </td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-outline-danger btn-sm remove-popup-btn" title="Delete poster"><i class="fas fa-trash"></i></button>
+                </td>
+            `;
+            tableBody.appendChild(tr);
+            bindRowEvents(tr);
+            nextIdx++;
+        });
+
+        tableBody.querySelectorAll('.popup-row').forEach(bindRowEvents);
     })();
 </script>
 @endpush

@@ -1,0 +1,131 @@
+/* Promotional Offer Popup Overlay & Card (Media-Only Clean Display) */
+.promo-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: promoFadeIn 0.25s ease-out;
+}
+
+@keyframes promoFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.promo-popup-card {
+  position: relative;
+  width: fit-content;
+  max-width: min(92vw, 680px);
+  max-height: 86vh;
+  background: transparent;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.promo-popup-close-btn--floating {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  line-height: 1;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.promo-popup-close-btn--floating:hover {
+  background: #dc2626;
+  border-color: #ffffff;
+  transform: scale(1.08);
+}
+
+.promo-popup-media-only {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-height: 86vh;
+}
+
+.promo-popup-media-element {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(92vw, 680px);
+  max-height: 84vh;
+  object-fit: contain;
+  border-radius: 16px;
+}
+
+/* Dots progress indicator when multiple posters exist */
+.promo-popup-dots-indicator {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  padding: 5px 12px;
+  border-radius: 20px;
+  pointer-events: none;
+}
+
+.promo-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  transition: all 0.2s ease;
+}
+
+.promo-dot.active {
+  width: 18px;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.promo-dot.completed {
+  background: #86efac;
+}
+
+@media (max-width: 640px) {
+  .promo-popup-card,
+  .promo-popup-media-element {
+    max-width: 94vw;
+    max-height: 82vh;
+    border-radius: 12px;
+  }
+
+  .promo-popup-close-btn--floating {
+    top: 8px;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    font-size: 0.85rem;
+  }
+}

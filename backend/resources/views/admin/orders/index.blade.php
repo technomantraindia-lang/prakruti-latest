@@ -33,6 +33,46 @@
     </div></div></div>
 </div>
 
+<div class="card border-0 shadow-sm mb-4 border-start border-success border-4">
+    <div class="card-body">
+        <div class="mb-2">
+            <h5 class="mb-1"><i class="fas fa-file-excel me-2 text-success"></i>Export Orders &amp; Customer Details (Excel)</h5>
+            <p class="text-muted small mb-0">Download an `.xlsx` sheet with complete order totals, ordered items, payment status, billing/shipping address, and customer contact details by <strong>Per Day, Weekly, Monthly, Yearly</strong>, or custom range.</p>
+        </div>
+        <form method="GET" action="{{ route('admin.orders.export') }}" class="row g-2 align-items-end mt-1">
+            @include('admin.partials.export_period_controls', ['exportPrefix' => 'ordersExport', 'defaultPeriod' => 'monthly'])
+
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label small fw-bold mb-1">Order Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Status</option>
+                    @foreach(['pending','processing','packed','shipped','delivered','cancelled','failed','refunded'] as $s)
+                        <option value="{{ $s }}" @selected(request('status') === $s)>{{ ucfirst($s) }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label small fw-bold mb-1">Payment Status</label>
+                <select name="pay_status" class="form-select form-select-sm">
+                    <option value="">All Payments</option>
+                    @foreach(['paid','pending','failed','refunded'] as $ps)
+                        <option value="{{ $ps }}" @selected(request('pay_status') === $ps)>{{ ucfirst($ps) }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label small fw-bold mb-1">Search (Optional)</label>
+                <input type="text" name="search" class="form-control form-control-sm" placeholder="Order # or customer..." value="{{ request('search') }}">
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold py-2">
+                    <i class="fas fa-file-excel me-1"></i> Export Excel
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card border-0 shadow-sm mb-4"><div class="card-body">
     <form class="row g-2" method="GET">
         <div class="col-md-5"><input type="text" name="search" class="form-control" placeholder="Search order # or customer name..." value="{{ request('search') }}"></div>

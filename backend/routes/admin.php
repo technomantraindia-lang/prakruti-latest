@@ -42,6 +42,7 @@ Route::post('/forgot-password', [LoginController::class, 'sendResetLink'])->name
 
 Route::middleware('admin')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('permission:dashboard.view')->name('dashboard');
+    Route::get('/dashboard/export-products', [DashboardController::class, 'exportTopProducts'])->middleware('permission:dashboard.view')->name('dashboard.exportProducts');
     Route::get('/search', [\App\Http\Controllers\Admin\GlobalSearchController::class, 'search'])->name('search');
     Route::get('/help', [HelpController::class, 'index'])->name('help');
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -73,6 +74,7 @@ Route::middleware('admin')->group(function () {
 
     // Inward Stock (Goods Received Notes - GRN)
     Route::get('/inward-stock', [GoodsReceivedNoteController::class, 'index'])->name('inward.index');
+    Route::get('/inward-stock/export', [GoodsReceivedNoteController::class, 'export'])->name('inward.export');
     Route::get('/inward-stock/import-template', [GoodsReceivedNoteController::class, 'downloadImportTemplate'])->name('inward.importTemplate');
     Route::post('/inward-stock/import', [GoodsReceivedNoteController::class, 'importStore'])->name('inward.importStore');
     Route::get('/inward-stock/create', [GoodsReceivedNoteController::class, 'create'])->name('inward.create');
@@ -95,6 +97,7 @@ Route::middleware('admin')->group(function () {
 
     // Home Banners
     Route::post('/banners/order', [BannerController::class, 'updateOrder'])->name('banners.updateOrder');
+    Route::post('/banners/offer-popups', [BannerController::class, 'saveOfferPopups'])->name('banners.saveOfferPopups');
     Route::resource('banners', BannerController::class)->except(['show']);
 
     // Farm Gallery
@@ -116,6 +119,7 @@ Route::middleware('admin')->group(function () {
 
     // Orders
     Route::get('/orders', [OrderController::class, 'index'])->middleware('permission:orders.view')->name('orders.index');
+    Route::get('/orders/export', [OrderController::class, 'export'])->middleware('permission:orders.view')->name('orders.export');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->middleware('permission:orders.edit')->name('orders.bulkAction');
     Route::get('/orders/{order}/invoice', [OrderController::class, 'invoice'])->middleware('permission:orders.view')->name('orders.invoice');
     Route::get('/orders/{order}/download-invoice', [OrderController::class, 'downloadInvoice'])->middleware('permission:orders.view')->name('orders.downloadInvoice');
@@ -145,6 +149,8 @@ Route::middleware('admin')->group(function () {
     Route::put('/consultations/{consultation}', [ConsultationRequestController::class, 'update'])->name('consultations.update');
     Route::post('/consultations/{consultation}/toggle-approval', [ConsultationRequestController::class, 'toggleApproval'])->name('consultations.toggleApproval');
     Route::post('/consultations/{consultation}/schedule-customer', [ConsultationRequestController::class, 'scheduleAndNotifyCustomer'])->name('consultations.scheduleCustomer');
+    Route::post('/consultations/{consultation}/send-email', [ConsultationRequestController::class, 'sendEmailToClient'])->name('consultations.sendEmail');
+    Route::get('/consultations/{consultation}/patient-pdf', [ConsultationRequestController::class, 'downloadPatientPdf'])->name('consultations.downloadPdf');
     Route::post('/consultations/{consultation}/share-doctor', [ConsultationRequestController::class, 'shareWithDoctorWhatsApp'])->name('consultations.shareDoctor');
     Route::post('/consultations/{consultation}/send-to-doctor', [ConsultationRequestController::class, 'sendToDoctor'])->name('consultations.sendToDoctor');
     Route::post('/consultations/{consultation}/generate-zoom', [\App\Http\Controllers\Consultant\ConsultantAppointmentController::class, 'generateZoom'])->name('consultations.generateZoom');
@@ -177,6 +183,8 @@ Route::middleware('admin')->group(function () {
     Route::put('/discounts', [DiscountController::class, 'update'])->name('discounts.update');
     Route::get('/settings', [SettingController::class, 'index'])->middleware('permission:settings.view')->name('settings.index');
     Route::put('/settings', [SettingController::class, 'update'])->middleware('permission:settings.manage')->name('settings.update');
+    Route::put('/settings/mail', [SettingController::class, 'updateMail'])->middleware('permission:settings.manage')->name('settings.updateMail');
+    Route::post('/settings/test-mail', [SettingController::class, 'testMail'])->middleware('permission:settings.manage')->name('settings.testMail');
 
     // Instagram Feed Management
     Route::get('/instagram-feed', [\App\Http\Controllers\Admin\InstagramFeedAdminController::class, 'index'])->name('instagram.index');

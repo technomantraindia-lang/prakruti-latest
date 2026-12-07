@@ -28,6 +28,7 @@ import ComingSoonModal from './components/ComingSoonModal/ComingSoonModal'
 import HomeUspHighlights from './components/HomeUspHighlights/HomeUspHighlights'
 import OrganicTrustBar from './components/OrganicTrustBar/OrganicTrustBar'
 import WebsiteVisitTracker from './components/WebsiteVisitTracker/WebsiteVisitTracker'
+import PromotionalOfferPopup from './components/PromotionalOfferPopup/PromotionalOfferPopup'
 
 import { api, getStoredUser } from './services/api'
 import { CartProvider, useCart } from './context/CartContext'
@@ -257,6 +258,7 @@ function AppShell() {
       <main>
         {currentPage === 'home' && (
           <>
+            <PromotionalOfferPopup onNavigate={handleNavigate} />
             <HeroBanner />
             <OrganicTrustBar />
             {revealHomeSection(

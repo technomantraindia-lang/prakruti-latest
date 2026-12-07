@@ -26,6 +26,10 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrapFive();
 
+        if (! app()->runningUnitTests()) {
+            \App\Support\MailConfigManager::applyStoredSettings();
+        }
+
         ResetPassword::createUrlUsing(function (object $notifiable, string $token) {
             if (method_exists($notifiable, 'isAdmin') && $notifiable->isAdmin()) {
                 return url('/admin/reset-password/' . $token) . '?email=' . urlencode((string) $notifiable->email);

@@ -21,17 +21,54 @@ class DiscountController extends Controller
             ]];
         }
 
-        $products = Product::where('status', 'active')->orderBy('name')->get(['id', 'name', 'sku']);
+        $products = Product::orderBy('name')->get(['id', 'name', 'sku', 'status'])->keyBy(fn ($p) => (string) $p->id);
         $productOffers = json_decode((string) ($settings['product_offers'] ?? '[]'), true);
         if (! is_array($productOffers)) {
             $productOffers = [];
         }
 
+        $ongoingProductOffers = collect($productOffers)
+            ->filter(fn ($offer) => is_array($offer) && ! empty($offer['is_active']))
+            ->map(function ($offer) use ($products) {
+                $productId = (string) ($offer['product_id'] ?? '');
+                $product = $productId !== '' && $productId !== 'all' ? $products->get($productId) : null;
+                $type = $offer['offer_type'] ?? 'percentage';
+                $discountVal = (float) ($offer['discount_val'] ?? 0);
+                $buyQty = max(1, (int) ($offer['buy_qty'] ?? 1));
+                $getQty = max(1, (int) ($offer['get_qty'] ?? 1));
+
+                if ($type === 'bogo') {
+                    $offerSummary = "Buy {$buyQty} Get {$getQty} Free";
+                    $typeLabel = 'BOGO';
+                } elseif ($type === 'flat') {
+                    $offerSummary = '₹' . rtrim(rtrim(number_format($discountVal, 2, '.', ''), '0'), '.') . ' Flat Off';
+                    $typeLabel = 'Flat Discount';
+                } else {
+                    $offerSummary = rtrim(rtrim(number_format($discountVal, 2, '.', ''), '0'), '.') . '% Off';
+                    $typeLabel = 'Percentage';
+                }
+
+                $badge = trim((string) ($offer['badge_text'] ?? ''));
+
+                return [
+                    'product_id' => $productId,
+                    'product_name' => $productId === 'all'
+                        ? 'All Products (Storewide)'
+                        : ($product?->name ?? 'Product #' . $productId),
+                    'product_sku' => $product?->sku,
+                    'edit_url' => $product ? route('admin.products.edit', $product->id) : null,
+                    'title' => trim((string) ($offer['title'] ?? '')) ?: ($badge ?: $offerSummary),
+                    'type_label' => $typeLabel,
+                    'offer_summary' => $offerSummary,
+                    'badge_text' => $badge ?: $offerSummary,
+                ];
+            })
+            ->values();
+
         return view('admin.discounts.index', [
             'settings' => $settings,
             'rules' => $rules,
-            'products' => $products,
-            'productOffers' => $productOffers,
+            'ongoingProductOffers' => $ongoingProductOffers,
         ]);
     }
 
@@ -52,7 +89,12 @@ class DiscountController extends Controller
         Setting::set('bill_discount_enabled', $request->boolean('bill_discount_enabled') ? '1' : '0');
         Setting::set('bill_discount_rules', json_encode($this->discountRules($request)));
         Setting::set('product_offers_enabled', $request->boolean('product_offers_enabled') ? '1' : '0');
-        Setting::set('product_offers', json_encode($this->parseProductOffers($request)));
+
+        if ($request->has('product_offers')) {
+            Setting::set('product_offers', json_encode($this->parseProductOffers($request)));
+        }
+
+        app(\App\Services\ProductOfferService::class)->syncAllProductSalePrices();
 
         return redirect()->route('admin.discounts.index')->with('success', 'Discount rules, product promotional offers, and delivery settings saved successfully.');
     }

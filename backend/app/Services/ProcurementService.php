@@ -42,7 +42,32 @@ class ProcurementService
             $vendor = Vendor::findOrFail($data['vendor_id']);
             $freight = (float) ($data['inward_freight_charge'] ?? 0);
             $handling = (float) ($data['inward_handling_charge'] ?? 0);
-            $totalInwardExpenses = $freight + $handling;
+            $marketing = (float) ($data['marketing_charge'] ?? 0);
+            $storage = (float) ($data['storage_charge'] ?? 0);
+            $monogram = (float) ($data['monogram_charge'] ?? 0);
+            $local = (float) ($data['local_charge'] ?? 0);
+            $other = (float) ($data['other_charge'] ?? 0);
+
+            $extraCharges = [];
+            foreach (($data['extra_charges'] ?? $data['extra_landed_charges'] ?? []) as $extra) {
+                if (! is_array($extra)) {
+                    continue;
+                }
+                $label = trim((string) ($extra['label'] ?? ''));
+                $amount = round((float) ($extra['amount'] ?? 0), 2);
+                if ($amount > 0 || $label !== '') {
+                    $extraCharges[] = [
+                        'label' => $label !== '' ? $label : 'Additional Cost',
+                        'amount' => max(0.0, $amount),
+                    ];
+                }
+            }
+            $extraChargesTotal = collect($extraCharges)->sum('amount');
+
+            $totalInwardExpenses = round(
+                $freight + $handling + $marketing + $storage + $monogram + $local + $other + $extraChargesTotal,
+                2
+            );
 
             $itemsData = $data['items'] ?? [];
             if (empty($itemsData)) {
@@ -109,6 +134,12 @@ class ProcurementService
                 'payment_status' => $paymentStatus,
                 'inward_freight_charge' => $freight,
                 'inward_handling_charge' => $handling,
+                'marketing_charge' => $marketing,
+                'storage_charge' => $storage,
+                'monogram_charge' => $monogram,
+                'local_charge' => $local,
+                'other_charge' => $other,
+                'extra_landed_charges' => ! empty($extraCharges) ? $extraCharges : null,
                 'total_items_taxable' => $totalTaxable,
                 'total_tax_amount' => $totalTax,
                 'total_landed_cost' => $totalLandedCost,

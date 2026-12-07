@@ -32,4 +32,47 @@ class BannerApiController extends Controller
             'data' => $banners,
         ]);
     }
+
+    public function offerPopups()
+    {
+        $raw = json_decode((string) \App\Models\Setting::get('homepage_offer_popups', '[]'), true);
+        if (! is_array($raw)) {
+            $raw = [];
+        }
+
+        $active = array_values(array_filter($raw, fn ($item) => ! empty($item['is_active'])));
+
+        usort($active, fn ($a, $b) => ((int) ($a['sort_order'] ?? 0)) <=> ((int) ($b['sort_order'] ?? 0)));
+
+        $data = array_map(function ($item) {
+            $mediaUrl = $item['media_url'] ?? '';
+            $mediaType = $item['media_type'] ?? 'image';
+
+            if (! empty($item['media_path'])) {
+                $mediaUrl = route('media.file', ['path' => $item['media_path']]);
+                $ext = strtolower(pathinfo($item['media_path'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['mp4', 'webm', 'mov', 'm4v', 'ogg'], true)) {
+                    $mediaType = 'video';
+                }
+            }
+
+            return [
+                'id' => $item['id'] ?? uniqid('popup_'),
+                'title' => $item['title'] ?? '',
+                'media_type' => $mediaType,
+                'media_url' => $mediaUrl,
+                'link' => $item['link'] ?? '',
+                'button_text' => $item['button_text'] ?? 'Claim Offer',
+                'sort_order' => (int) ($item['sort_order'] ?? 0),
+            ];
+        }, $active);
+
+        $data = array_values(array_filter($data, fn ($item) => ! empty($item['media_url'])));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Homepage offer popups fetched successfully.',
+            'data' => $data,
+        ]);
+    }
 }

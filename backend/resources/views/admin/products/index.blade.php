@@ -18,27 +18,27 @@
 @endif
 
 <div class="card mb-4"><div class="card-body">
-    <form method="GET" class="row g-2">
+    <form method="GET" action="{{ route('admin.products.index') }}" id="productsFilterForm" class="row g-2">
         @if(request()->boolean('low_stock'))<input type="hidden" name="low_stock" value="1">@endif
-        <div class="col-md-4"><input type="text" name="search" class="form-control" placeholder="Search name or SKU..." value="{{ request('search') }}"></div>
+        <div class="col-md-4"><input type="text" name="search" id="productSearchInput" class="form-control" placeholder="Search name or SKU..." value="{{ request('search') }}" autocomplete="off"></div>
         <div class="col-md-3">
-            <select name="category_id" class="form-select">
+            <select name="category_id" id="productCategoryFilter" class="form-select">
                 <option value="">All Categories</option>
                 @foreach($categories as $cat)<option value="{{ $cat->id }}" @selected(request('category_id')==$cat->id)>{{ $cat->name }}</option>@endforeach
             </select>
         </div>
         <div class="col-md-2">
-            <select name="status" class="form-select">
+            <select name="status" id="productStatusFilter" class="form-select">
                 <option value="">All Status</option>
                 <option value="active" @selected(request('status')==='active')>Active</option>
                 <option value="inactive" @selected(request('status')==='inactive')>Inactive</option>
             </select>
         </div>
-        <div class="col-md-3"><button class="btn btn-primary">Filter</button> <a href="{{ route('admin.products.index', ['reset' => 1]) }}" class="btn btn-secondary">Reset</a></div>
+        <div class="col-md-3"><button type="submit" class="btn btn-primary">Filter</button> <a href="{{ route('admin.products.index', ['reset' => 1]) }}" class="btn btn-secondary">Reset</a></div>
     </form>
 </div></div>
 
-<div class="card"><div class="card-body table-responsive">
+<div class="card"><div class="card-body table-responsive" id="productsTableContainer">
     <table class="table table-hover align-middle">
         <thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Regular Price</th><th>Stock</th><th>Nearest Expiry</th><th>Status</th><th>Best Seller</th><th>Actions</th></tr></thead>
         <tbody>
@@ -109,3 +109,72 @@
     {{ $products->links() }}
 </div></div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('productsFilterForm');
+    const searchInput = document.getElementById('productSearchInput');
+    const categorySelect = document.getElementById('productCategoryFilter');
+    const statusSelect = document.getElementById('productStatusFilter');
+    const tableContainer = document.getElementById('productsTableContainer');
+
+    if (!form || !searchInput || !tableContainer) return;
+
+    let debounceTimer = null;
+    let activeController = null;
+
+    function fetchFilteredProducts() {
+        const params = new URLSearchParams(new FormData(form));
+        const url = `${form.getAttribute('action')}?${params.toString()}`;
+
+        if (activeController) {
+            activeController.abort();
+        }
+        activeController = new AbortController();
+
+        fetch(url, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            signal: activeController.signal
+        })
+            .then((response) => {
+                if (!response.ok) throw new Error('Network error');
+                return response.text();
+            })
+            .then((html) => {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const nextContainer = doc.getElementById('productsTableContainer');
+                if (nextContainer) {
+                    tableContainer.innerHTML = nextContainer.innerHTML;
+                    window.history.replaceState(null, '', url);
+                }
+            })
+            .catch((err) => {
+                if (err.name !== 'AbortError') {
+                    console.error('Live product search failed:', err);
+                }
+            });
+    }
+
+    searchInput.addEventListener('input', function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(fetchFilteredProducts, 220);
+    });
+
+    searchInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            clearTimeout(debounceTimer);
+            fetchFilteredProducts();
+        }
+    });
+
+    if (categorySelect) {
+        categorySelect.addEventListener('change', fetchFilteredProducts);
+    }
+    if (statusSelect) {
+        statusSelect.addEventListener('change', fetchFilteredProducts);
+    }
+});
+</script>
+@endpush

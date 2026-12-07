@@ -566,14 +566,12 @@
                                 <td style="color: #64748b;">Total GST (Input Tax Credit):</td>
                                 <td>₹{{ number_format($grn->total_tax_amount, 2) }}</td>
                             </tr>
-                            <tr>
-                                <td style="color: #64748b;">Inward Freight / Cartage:</td>
-                                <td style="color: #0284c7;">+₹{{ number_format($grn->inward_freight_charge, 2) }}</td>
-                            </tr>
-                            <tr>
-                                <td style="color: #64748b;">Handling / Unloading Charges:</td>
-                                <td style="color: #0284c7;">+₹{{ number_format($grn->inward_handling_charge, 2) }}</td>
-                            </tr>
+                            @foreach($grn->landed_charge_breakdown as $chargeRow)
+                                <tr>
+                                    <td style="color: #64748b;">{{ $chargeRow['label'] }}:</td>
+                                    <td style="color: #0284c7;">+₹{{ number_format($chargeRow['amount'], 2) }}</td>
+                                </tr>
+                            @endforeach
                             <tr class="grand-row">
                                 <td>TOTAL LANDED VALUATION:</td>
                                 <td>₹{{ number_format($grn->total_landed_cost, 2) }}</td>

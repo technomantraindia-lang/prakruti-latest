@@ -37,6 +37,7 @@ class ProductResource extends JsonResource
                     $reports[] = [
                         'title' => $report['title'] ?? 'Lab Certificate Report',
                         'short_desc' => $report['short_desc'] ?? 'Certified',
+                        'pack_size' => $report['pack_size'] ?? null,
                         'image_url' => !empty($report['image']) ? route('media.file', ['path' => $report['image']]) : null,
                     ];
                 }
@@ -46,6 +47,7 @@ class ProductResource extends JsonResource
             $reports[] = [
                 'title' => 'Clinically Tested Claims',
                 'short_desc' => !empty($customProductInformation['clinically_tested']) ? \Illuminate\Support\Str::limit($customProductInformation['clinically_tested'], 35) : 'Certified',
+                'pack_size' => null,
                 'image_url' => route('media.file', ['path' => $clinicalReportPath]),
             ];
         }
@@ -61,6 +63,10 @@ class ProductResource extends JsonResource
             'key_ingredients' => $customProductInformation['key_ingredients'] ?? null,
             'how_to_use' => $customProductInformation['how_to_use'] ?? null,
             'full_ingredients_list' => $customProductInformation['full_ingredients_list'] ?? null,
+            'feature_boxes' => $customProductInformation['feature_boxes'] ?? null,
+            'farmer_name' => $customProductInformation['farmer_name'] ?? null,
+            'farmer_location' => $customProductInformation['farmer_location'] ?? null,
+            'farmer_taluka_district' => $customProductInformation['farmer_taluka_district'] ?? null,
             'certificate_reports' => $reports,
             'clinically_tested' => $customProductInformation['clinically_tested'] ?? null,
             'clinical_report_image' => $clinicalReportPath ? route('media.file', ['path' => $clinicalReportPath]) : null,

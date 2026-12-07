@@ -13,6 +13,12 @@
   scroll-margin-top: 100px;
 }
 
+.testimonials-section-v2 > .container {
+  max-width: min(96vw, 1720px);
+  width: 100%;
+  padding: 0 clamp(14px, 2.2vw, 36px);
+}
+
 .testimonials-section-v2::before {
   content: '';
   position: absolute;
@@ -86,7 +92,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 14px;
-  max-width: 1060px;
+  max-width: min(100%, 1480px);
   margin: 0 auto;
 }
 
@@ -223,7 +229,7 @@
   background: #ffffff;
   border: 1px solid rgba(45, 90, 39, 0.12);
   border-radius: 22px;
-  padding: 22px 20px 20px;
+  padding: 22px 22px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -231,8 +237,20 @@
   box-shadow: 0 14px 38px rgba(35, 60, 25, 0.05);
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   min-height: 410px;
-  flex: 0 0 clamp(290px, calc((min(94vw, 1440px) - 72px) / 3), 390px);
+  flex: 0 0 clamp(300px, calc((min(96vw, 1720px) - 180px) / 4), 415px);
   min-width: 0;
+}
+
+@media (max-width: 1439px) and (min-width: 1024px) {
+  .testimonial-card-v2 {
+    flex: 0 0 clamp(300px, calc((min(96vw, 1400px) - 160px) / 3), 430px);
+  }
+}
+
+@media (max-width: 1023px) and (min-width: 769px) {
+  .testimonial-card-v2 {
+    flex: 0 0 clamp(300px, calc((96vw - 140px) / 2), 420px);
+  }
 }
 
 .testimonial-card-v2:hover {
@@ -1067,9 +1085,14 @@
     overflow-x: hidden;
   }
 
+  .testimonials-section-v2 > .container {
+    max-width: 100%;
+    padding: 0 12px;
+  }
+
   .testimonials-header-v2 {
     margin-bottom: 24px;
-    padding: 0 12px;
+    padding: 0 4px;
   }
 
   .testimonials-title-v2 {
@@ -1159,7 +1182,7 @@
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding: 10px 16px 16px;
+    padding: 10px 8px 16px;
     cursor: default;
   }
 
@@ -1171,13 +1194,13 @@
     display: flex;
     gap: 14px;
     width: max-content;
-    padding: 0 8px;
+    padding: 0 4px;
   }
 
   /* Centered, clean, fully visible cards */
   .testimonial-card-v2 {
-    flex: 0 0 calc(100vw - 52px) !important;
-    max-width: 350px !important;
+    flex: 0 0 calc(100vw - 36px) !important;
+    max-width: 440px !important;
     min-width: 280px !important;
     min-height: auto;
     scroll-snap-align: center;
