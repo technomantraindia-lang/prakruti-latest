@@ -517,6 +517,20 @@
                         </div>
                         <button type="submit" class="btn btn-save w-100"><i class="fas fa-save"></i> Save Changes</button>
                     </form>
+                    <hr class="my-3">
+                    <div class="d-grid gap-2">
+                        <form action="{{ route('admin.orders.shiprocket.create', $order) }}" method="POST">
+                            @csrf
+                            <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+                                <i class="fas fa-shipping-fast me-1"></i> Push to Shiprocket &amp; Assign AWB
+                            </button>
+                        </form>
+                        @if($order->tracking_num && !str_starts_with($order->tracking_num, 'SR-'))
+                            <a href="{{ route('admin.orders.shiprocket.track', $order) }}" class="btn btn-outline-info btn-sm w-100">
+                                <i class="fas fa-location-arrow me-1"></i> Track on Shiprocket ({{ $order->tracking_num }})
+                            </a>
+                        @endif
+                    </div>
                 </div>
             </div>
         </div>

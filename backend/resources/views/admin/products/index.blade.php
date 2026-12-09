@@ -46,7 +46,7 @@
             <tr>
                 <td>
                     @if($product->image)
-                    <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="rounded border" style="width:50px;height:50px;object-fit:cover;">
+                    <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="rounded border" style="width:50px;height:50px;object-fit:cover;" onerror="this.onerror=null;this.outerHTML='<div class=&quot;bg-light rounded d-flex align-items-center justify-content-center&quot; style=&quot;width:50px;height:50px;&quot;><i class=&quot;fas fa-image text-muted&quot;></i></div>';">
                     @else
                     <div class="bg-light rounded d-flex align-items-center justify-content-center" style="width:50px;height:50px;"><i class="fas fa-image text-muted"></i></div>
                     @endif
@@ -60,6 +60,9 @@
                 </td>
                 <td>
                     <span class="{{ $product->isLowStock() ? 'text-danger fw-bold' : '' }}">{{ $product->stock_qty }}</span>
+                    @if($product->is_sold_out)
+                        <span class="badge bg-danger ms-1">Sold Out</span>
+                    @endif
                     @if($product->reserved_stock > 0)
                         <br><small class="text-muted">Avail: <strong class="text-success">{{ $product->available_stock }}</strong></small>
                     @endif

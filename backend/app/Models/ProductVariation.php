@@ -47,6 +47,10 @@ class ProductVariation extends Model
 
     public function getAvailableStockAttribute(): int
     {
+        if ($this->product?->is_sold_out) {
+            return 0;
+        }
+
         if ($this->relationLoaded('batches') && $this->batches->isNotEmpty()) {
             $cutoff = now()->addDays(60);
             $batchQty = (int) $this->batches

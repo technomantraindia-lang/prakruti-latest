@@ -14,57 +14,23 @@
 
 <div class="card mb-4 shadow-sm border-0 border-start border-success border-4">
     <div class="card-body">
-        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
+        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
             <div>
-                <h5 class="mb-1"><i class="fas fa-file-excel me-2 text-success"></i>Bulk Inward Excel Upload</h5>
-                <p class="text-muted small mb-1">Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file with one row per product/packaging/batch. Matching <strong>vendor_name</strong> and <strong>vendor_invoice_no</strong> rows automatically group into a single GRN.</p>
-                <div class="small text-muted">
-                    <i class="fas fa-circle-info me-1 text-success"></i>
-                    <strong>Required:</strong> <code>product</code> (name or SKU), <code>received_qty</code> (or <code>qty</code>), <code>purchase_rate</code>, and <code>vendor_name</code> (or select Default Vendor below).
-                    <span class="ms-1"><strong>Auto-filled if blank/omitted:</strong> <code>vendor_invoice_no</code>, <code>payment_status</code>, <code>packaging</code> (for single-size products), <code>batch_number</code>, <code>mfg_date</code>, <code>expiry_date</code>, <code>accepted_qty</code>, <code>mrp</code>, <code>gst_rate</code>.</span>
-                </div>
+                <h5 class="mb-1"><i class="fas fa-file-excel me-2 text-success"></i>Bulk inward import</h5>
+                <p class="text-muted small mb-2">Upload one row per product/packaging/SKU. Rows sharing the same <strong>Vendor Name</strong> automatically group into one GRN and update live product &amp; package stock.</p>
+                <div class="small text-muted"><i class="fas fa-circle-info me-1"></i>Excel columns: <strong>Product Name</strong>, <strong>Category</strong>, <strong>Vendor Name</strong>, <strong>HSN Code</strong>, <strong>Packaging Size</strong>, <strong>SKU</strong>, <strong>Quantity [Packets]</strong>, <strong>Cost Price</strong>, <strong>CP_GST %</strong>, <strong>CP_GST Amount</strong>, <strong>Total Cost Price</strong>, <strong>Sales Price</strong>, <strong>SP_GST%</strong>, <strong>SP_GST Amount</strong>, <strong>Total Sales Price</strong>, <strong>Shelf Life</strong>, <strong>Packaging Type</strong>.</div>
             </div>
-            <a href="{{ route('admin.inward.importTemplate') }}" class="btn btn-outline-success text-nowrap">
-                <i class="fas fa-download me-1"></i> Download Excel Template (with Product &amp; Vendor Guide)
-            </a>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ route('admin.inward.importTemplate') }}" class="btn btn-outline-success"><i class="fas fa-download me-1"></i> Download Excel template</a>
+                <form method="POST" action="{{ route('admin.inward.importStore') }}" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
+                    @csrf
+                    <input type="file" name="file" class="form-control" accept=".xlsx,.csv" required>
+                    <button class="btn btn-success text-nowrap"><i class="fas fa-upload me-1"></i> Import &amp; update stock</button>
+                </form>
+            </div>
         </div>
-
-        <form method="POST" action="{{ route('admin.inward.importStore') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
-            @csrf
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold mb-1">Default Vendor <span class="text-muted fw-normal">(if not in Excel)</span></label>
-                <select name="default_vendor_id" class="form-select form-select-sm">
-                    <option value="">Use vendor_name column from Excel</option>
-                    @foreach($vendors as $v)
-                        <option value="{{ $v->id }}" @selected(old('default_vendor_id') == $v->id)>{{ $v->display_name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold mb-1">Default Payment <span class="text-muted fw-normal">(if omitted)</span></label>
-                <select name="default_payment_status" class="form-select form-select-sm">
-                    <option value="unpaid" @selected(old('default_payment_status', 'unpaid') === 'unpaid')>Unpaid</option>
-                    <option value="paid" @selected(old('default_payment_status') === 'paid')>Paid</option>
-                </select>
-            </div>
-            <div class="col-md-5">
-                <label class="form-label small fw-semibold mb-1">Excel / CSV File <span class="text-danger">*</span></label>
-                <input type="file" name="file" class="form-control form-control-sm" accept=".xlsx,.csv,.txt" required>
-            </div>
-            <div class="col-md-2 d-grid">
-                <button class="btn btn-success btn-sm py-2 text-nowrap"><i class="fas fa-upload me-1"></i> Import &amp; Update Stock</button>
-            </div>
-        </form>
-
         @if($errors->has('file'))
-            <div class="alert alert-danger mt-3 mb-0 small">
-                <strong>Please fix the following in your Excel file:</strong>
-                <ul class="mb-0 mt-1 ps-3">
-                    @foreach(array_filter(explode("\n", $errors->first('file'))) as $errLine)
-                        <li>{{ $errLine }}</li>
-                    @endforeach
-                </ul>
-            </div>
+            <div class="alert alert-danger mt-3 mb-0 small">{{ $errors->first('file') }}</div>
         @endif
     </div>
 </div>

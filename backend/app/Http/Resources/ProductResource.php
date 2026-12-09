@@ -119,6 +119,7 @@ class ProductResource extends JsonResource
             ] : null,
             'stock_status' => $this->available_stock > 0 ? 'in_stock' : 'out_of_stock',
             'available_stock' => (int) $this->available_stock,
+            'is_sold_out' => (bool) ($this->is_sold_out ?? false),
             'featured' => (bool) ($this->featured ?? false),
             'rating' => round((float) ($this->active_reviews_avg_rating ?? 4.8), 1),
             'reviews' => (int) ($this->active_reviews_count ?? 0),

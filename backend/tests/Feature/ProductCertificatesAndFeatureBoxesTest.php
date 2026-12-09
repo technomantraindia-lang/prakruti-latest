@@ -385,4 +385,64 @@ class ProductCertificatesAndFeatureBoxesTest extends TestCase
             ->assertOk()
             ->assertSee('+₹500.00');
     }
+
+    public function test_admin_can_save_farmer_traceability_details_and_api_returns_them_only_when_set(): void
+    {
+        Storage::fake('public');
+
+        $createRes = $this->actingAs($this->admin)->post(route('admin.products.store'), [
+            'name' => 'Single Origin Toor Dal',
+            'category_id' => $this->category->id,
+            'status' => 'active',
+            'gallery' => [
+                $this->fakePng('dal.png'),
+            ],
+            'packages' => [
+                [
+                    'label' => '1kg',
+                    'price' => 240,
+                    'stock_qty' => 25,
+                    'status' => 'active',
+                ],
+            ],
+            'product_information' => [
+                'farmer_name' => 'Rameshbhai Patel',
+                'farmer_location' => 'Gujarat',
+                'farmer_taluka_district' => 'Taluka: Borsad, Dist: Anand',
+            ],
+        ]);
+
+        $createRes->assertRedirect(route('admin.products.index'));
+        $productWithFarmer = Product::where('name', 'Single Origin Toor Dal')->firstOrFail();
+
+        $this->getJson("/api/v1/products/{$productWithFarmer->slug}")
+            ->assertOk()
+            ->assertJsonPath('data.product_information.farmer_name', 'Rameshbhai Patel')
+            ->assertJsonPath('data.product_information.farmer_location', 'Gujarat')
+            ->assertJsonPath('data.product_information.farmer_taluka_district', 'Taluka: Borsad, Dist: Anand');
+
+        $productWithoutFarmerRes = $this->actingAs($this->admin)->post(route('admin.products.store'), [
+            'name' => 'Plain Organic Sugar',
+            'category_id' => $this->category->id,
+            'status' => 'active',
+            'gallery' => [
+                $this->fakePng('sugar.png'),
+            ],
+            'packages' => [
+                [
+                    'label' => '500g',
+                    'price' => 110,
+                    'stock_qty' => 15,
+                    'status' => 'active',
+                ],
+            ],
+        ]);
+        $productWithoutFarmerRes->assertRedirect(route('admin.products.index'));
+        $productWithoutFarmer = Product::where('name', 'Plain Organic Sugar')->firstOrFail();
+
+        $apiWithoutFarmer = $this->getJson("/api/v1/products/{$productWithoutFarmer->slug}")->assertOk();
+        $this->assertArrayNotHasKey('farmer_name', $apiWithoutFarmer->json('data.product_information') ?? []);
+        $this->assertArrayNotHasKey('farmer_location', $apiWithoutFarmer->json('data.product_information') ?? []);
+        $this->assertArrayNotHasKey('farmer_taluka_district', $apiWithoutFarmer->json('data.product_information') ?? []);
+    }
 }

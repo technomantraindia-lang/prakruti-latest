@@ -409,6 +409,61 @@ class OrderController extends Controller
         return $invoiceService->downloadPdf($order);
     }
 
+    public function pushToShiprocket(Order $order, \App\Services\ShiprocketService $shiprocket)
+    {
+        try {
+            $res = $shiprocket->createOrder($order);
+            $shipmentId = $res['shipment_id'] ?? null;
+            $awb = $res['awb_code'] ?? null;
+            $courier = $res['courier_name'] ?? 'Shiprocket';
+
+            if (empty($shipmentId) && empty($awb)) {
+                return back()->with('error', 'Shiprocket error: ' . ($res['message'] ?? 'Could not create shipment.'));
+            }
+
+            if ($shipmentId && empty($awb)) {
+                try {
+                    $awbRes = $shiprocket->assignAwb((int) $shipmentId);
+                    $awb = $awbRes['response']['data']['awb_code'] ?? $awb;
+                    $courier = $awbRes['response']['data']['courier_name'] ?? $courier;
+                } catch (\Throwable $e) {
+                    // Order created in Shiprocket; AWB can be assigned from Shiprocket panel if wallet/courier needs selection
+                }
+            }
+
+            $order->update([
+                'courier' => $courier,
+                'tracking_num' => $awb ?: ($shipmentId ? 'SR-' . $shipmentId : $order->tracking_num),
+            ]);
+
+            $msg = $awb
+                ? "Order pushed to Shiprocket! AWB: {$awb} ({$courier})."
+                : "Order created in Shiprocket (Shipment #{$shipmentId}).";
+
+            return back()->with('success', $msg);
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Shiprocket error: ' . $e->getMessage());
+        }
+    }
+
+    public function trackShiprocket(Order $order, \App\Services\ShiprocketService $shiprocket)
+    {
+        if (empty($order->tracking_num) || str_starts_with($order->tracking_num, 'SR-')) {
+            return back()->with('error', 'No AWB tracking number assigned yet for this order.');
+        }
+
+        try {
+            $res = $shiprocket->trackByAwb($order->tracking_num);
+            $status = $res['tracking_data']['shipment_track'][0]['current_status']
+                ?? $res['tracking_data']['track_status']
+                ?? 'Tracking fetched';
+
+            return back()->with('success', "Shiprocket status for {$order->tracking_num}: {$status}");
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Shiprocket tracking failed: ' . $e->getMessage());
+        }
+    }
+
     private function markMenuSeen(string $section): void
     {
         if (auth()->check()) {

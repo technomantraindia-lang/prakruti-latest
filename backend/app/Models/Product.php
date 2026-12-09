@@ -12,7 +12,7 @@ class Product extends Model
         'name', 'slug', 'sku', 'hsn_code', 'category_id', 'sub_category_id', 'sub_sub_category_id', 'brand_id',
         'price', 'sale_price', 'gst_percentage', 'cost_price', 'stock_qty', 'reserved_stock', 'low_stock_qty',
         'unit', 'min_order_qty', 'weight', 'image', 'short_desc', 'description', 'nutritional_info', 'product_information',
-        'seo_title', 'seo_desc', 'seo_keywords', 'status', 'featured', 'net_qty', 'net_unit',
+        'seo_title', 'seo_desc', 'seo_keywords', 'status', 'featured', 'is_sold_out', 'net_qty', 'net_unit',
     ];
 
     protected $casts = [
@@ -21,6 +21,7 @@ class Product extends Model
         'gst_percentage' => 'decimal:2',
         'cost_price' => 'decimal:2',
         'featured' => 'boolean',
+        'is_sold_out' => 'boolean',
         'product_information' => 'array',
         'nutritional_info' => 'array',
     ];
@@ -124,6 +125,10 @@ class Product extends Model
 
     public function getAvailableStockAttribute(): int
     {
+        if ($this->is_sold_out) {
+            return 0;
+        }
+
         if ($this->relationLoaded('batches')) {
             if ($this->batches->isNotEmpty()) {
                 $cutoff = now()->addDays(60);

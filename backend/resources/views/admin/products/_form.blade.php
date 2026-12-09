@@ -791,6 +791,11 @@
                         <label class="form-check-label fw-semibold" for="featured">Show in Best Sellers</label>
                         <div class="form-text">Feature this product in the homepage Best Sellers section.</div>
                     </div>
+                    <div class="form-check form-switch mt-3 pt-2 border-top">
+                        <input type="checkbox" name="is_sold_out" value="1" class="form-check-input" id="is_sold_out" @checked(old('is_sold_out', $product->is_sold_out ?? false))>
+                        <label class="form-check-label fw-semibold text-danger" for="is_sold_out">Mark as Sold Out</label>
+                        <div class="form-text">Keeps physical stock unchanged, but shows Sold Out on the storefront so customers cannot buy it.</div>
+                    </div>
                 </div>
             </div>
 
@@ -819,7 +824,8 @@
                                      alt="Main product photo"
                                      class="rounded img-fluid"
                                      style="max-height: 90px; object-fit: contain; {{ $currentMainUrl ? '' : 'opacity: 0.5;' }}"
-                                     data-original-src="{{ $currentMainUrl ?: '' }}">
+                                     data-original-src="{{ $currentMainUrl ?: '' }}"
+                                     onerror="this.onerror=null;this.style.opacity='0.5';this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'80\' height=\'80\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%23a0aec0\' stroke-width=\'1.5\'><rect x=\'3\' y=\'3\' width=\'18\' height=\'18\' rx=\'2\'/><circle cx=\'8.5\' cy=\'8.5\' r=\'1.5\'/><path d=\'M21 15l-5-5L5 21\'/></svg>';">
                                 <span id="mainPhotoTag" class="badge bg-success-subtle text-success border border-success-subtle mt-1 small" style="{{ $currentMainUrl ? '' : 'display:none;' }}">
                                     Current Main
                                 </span>

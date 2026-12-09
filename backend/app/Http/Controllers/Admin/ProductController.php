@@ -134,6 +134,7 @@ class ProductController extends Controller
         $this->applyDefaultPackageToProductData($data, $packages);
 
         $data['featured'] = $request->boolean('featured');
+        $data['is_sold_out'] = $request->boolean('is_sold_out');
         $initialStock = (int) ($data['stock_qty'] ?? 0);
         $data['stock_qty'] = 0;
 
@@ -264,6 +265,7 @@ class ProductController extends Controller
         $this->applyDefaultPackageToProductData($data, $packages);
 
         $data['featured'] = $request->boolean('featured');
+        $data['is_sold_out'] = $request->boolean('is_sold_out');
         // The edit form does not have a separate product stock field. When a
         // product has no package rows, keep its current stock instead of
         // accidentally resetting it to zero.
@@ -1066,6 +1068,7 @@ class ProductController extends Controller
             'seo_keywords' => 'nullable|string|max:255',
             'status' => 'required|in:active,inactive',
             'featured' => 'nullable|boolean',
+            'is_sold_out' => 'nullable|boolean',
             'image' => 'nullable|image',
             'remove_main_image' => 'nullable|in:0,1',
             'set_main_gallery_id' => 'nullable|integer',
@@ -1130,10 +1133,6 @@ class ProductController extends Controller
                 : 0;
 
             $totalGalleryCount = $existingGalleryCount - $validRemoveCount + $newGalleryCount;
-
-            if ($totalGalleryCount < self::PRODUCT_DETAIL_IMAGE_MIN) {
-                $validator->errors()->add('gallery', 'Please add at least 1 product detail photo.');
-            }
 
             if ($totalGalleryCount > self::PRODUCT_DETAIL_IMAGE_MAX) {
                 $validator->errors()->add('gallery', 'You can keep a maximum of 7 product detail photos. Please remove extra photos before saving.');

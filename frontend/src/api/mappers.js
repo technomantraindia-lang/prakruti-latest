@@ -60,7 +60,7 @@ export function normalizeProduct(product) {
         ? variations.reduce((sum, v) => sum + (Number(v.available_stock) || 0), 0)
         : Number(product.stock_qty || 0));
   const stockStatus = product.stock_status || (availableStock > 0 ? 'in_stock' : 'out_of_stock');
-  const isOutOfStock = availableStock <= 0 || stockStatus === 'out_of_stock';
+  const isOutOfStock = availableStock <= 0 || stockStatus === 'out_of_stock' || Boolean(product.is_sold_out);
 
   return {
     ...local,

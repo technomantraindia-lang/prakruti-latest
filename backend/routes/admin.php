@@ -126,6 +126,8 @@ Route::middleware('admin')->group(function () {
     Route::get('/orders/{order}', [OrderController::class, 'show'])->middleware('permission:orders.view')->name('orders.show');
     Route::put('/orders/{order}', [OrderController::class, 'update'])->middleware('permission:orders.edit')->name('orders.update');
     Route::post('/orders/{order}/verify-payment', [OrderController::class, 'verifyPaymentManually'])->middleware('permission:orders.edit')->name('orders.verifyPayment');
+    Route::post('/orders/{order}/shiprocket/create', [OrderController::class, 'pushToShiprocket'])->middleware('permission:orders.edit')->name('orders.shiprocket.create');
+    Route::get('/orders/{order}/shiprocket/track', [OrderController::class, 'trackShiprocket'])->middleware('permission:orders.view')->name('orders.shiprocket.track');
 
     // Customers
     Route::get('/customers/export', [CustomerController::class, 'export'])->middleware('permission:customers.view')->name('customers.export');
